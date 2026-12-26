@@ -2,6 +2,7 @@ import { seekFeedback } from '../services/playback/seekFeedback';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
+  AppState,
   DeviceEventEmitter,
   PermissionsAndroid,
   Platform,
@@ -110,6 +111,7 @@ export function useMusicController({
   } = library;
   const history = usePlaybackHistory({ tracksById, ...notices });
   const { setRecentPlayback, setTopPlayed, loadPlaybackHistory } = history;
+  const historyRefreshPending = useRef(false);
   const playlistState = usePlaylists({
     tracks,
     tracksById,
@@ -289,8 +291,25 @@ export function useMusicController({
   useEffect(() => {
     const changed = DeviceEventEmitter.addListener(
       'listeningHistoryChanged',
-      loadPlaybackHistory,
+      () => {
+        if (
+          AppState.currentState == null ||
+          AppState.currentState === 'active'
+        ) {
+          historyRefreshPending.current = false;
+          loadPlaybackHistory();
+        } else {
+          // The listening service still persists the history. Only defer the UI query.
+          historyRefreshPending.current = true;
+        }
+      },
     );
+    const visibility = AppState.addEventListener('change', state => {
+      if (state === 'active' && historyRefreshPending.current) {
+        historyRefreshPending.current = false;
+        loadPlaybackHistory();
+      }
+    });
     const failed = DeviceEventEmitter.addListener(
       'listeningHistoryError',
       () => {
@@ -300,6 +319,7 @@ export function useMusicController({
     return () => {
       changed.remove();
       failed.remove();
+      visibility.remove();
     };
   }, [loadPlaybackHistory, setErrorMessage]);
 

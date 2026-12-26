@@ -27,6 +27,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.media.RingtoneManager
 import android.provider.MediaStore
 import android.provider.Settings
@@ -957,7 +958,9 @@ class MusicLibraryModule(
 
   /** Redraws the widget, e.g. to move its progress bar. */
   @ReactMethod
-  fun refreshWidget() {
+  fun refreshWidget(progressOnly: Boolean) {
+    // Progress is invisible with the screen off; state changes still redraw.
+    if (progressOnly && context.getSystemService(PowerManager::class.java)?.isInteractive == false) return
     PlaybackWidgetProvider.updateWidgets(context)
   }
 

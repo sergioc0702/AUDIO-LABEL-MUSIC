@@ -14,11 +14,13 @@ import {
 } from './resumePositions';
 import { listeningClock } from './listeningClock';
 import { saveSession } from './session';
+import { createProgressCheckpoint } from './progressCheckpoint';
 import { checkSleepTimerDeadline, handleTrackFinished } from './sleepTimer';
 
 const ignoreFailure = () => undefined;
 
 export default async function PlaybackService() {
+  const checkpoint = createProgressCheckpoint();
   TrackPlayer.addEventListener(Event.RemotePlay, () => TrackPlayer.play());
   TrackPlayer.addEventListener(Event.RemotePause, () => TrackPlayer.pause());
   TrackPlayer.addEventListener(Event.RemoteStop, () => TrackPlayer.stop());
@@ -36,6 +38,8 @@ export default async function PlaybackService() {
     TrackPlayer.seekBy(-jumpSeconds),
   );
   TrackPlayer.addEventListener(Event.PlaybackActiveTrackChanged, event => {
+    checkpoint.reset();
+    refreshWidget();
     listeningClock.select(
       event.track?.id == null ? undefined : String(event.track.id),
     );
@@ -59,8 +63,8 @@ export default async function PlaybackService() {
   TrackPlayer.addEventListener(Event.PlaybackProgressUpdated, event => {
     listeningClock.flush(false);
     checkSleepTimerDeadline().catch(ignoreFailure);
-    // The widget's progress bar moves with these updates, every few seconds.
-    refreshWidget();
+    // The widget only needs progress redraws while the screen is interactive.
+    refreshWidget(true);
     if (!event.duration || event.duration >= longAudioSeconds) {
       TrackPlayer.getActiveTrack()
         .then(track =>
@@ -70,14 +74,21 @@ export default async function PlaybackService() {
         )
         .catch(ignoreFailure);
     }
-    storeProgress(event.track, event.position).catch(ignoreFailure);
+    if (checkpoint.shouldWrite(event.track, event.position)) {
+      storeProgress(event.track, event.position).catch(() =>
+        checkpoint.reset(),
+      );
+    }
   });
   TrackPlayer.addEventListener(Event.PlaybackState, event => {
     listeningClock.setPlaying(event.state === State.Playing);
     if (event.state === State.Paused) {
+      checkpoint.reset();
+      refreshWidget();
       saveSession().catch(ignoreFailure);
     }
     if (event.state === State.Playing) {
+      refreshWidget();
       resetPlaybackFailures();
     }
   });

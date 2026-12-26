@@ -61,7 +61,7 @@ type MusicLibraryModule = {
   getEqualizerSettings(): Promise<EqualizerSettings>;
   setEqualizerSettings(enabled: boolean, bandGainsDb: number[]): Promise<void>;
   saveWidgetLook(look: string): void;
-  refreshWidget(): void;
+  refreshWidget(progressOnly: boolean): void;
   setNotificationShuffle(enabled: boolean): void;
   refreshNotification(): void;
   getPlaybackTuning(): Promise<PlaybackTuning>;
@@ -460,8 +460,8 @@ export function storeWidgetLook(look: WidgetLook) {
 }
 
 /** Redraws the widget, e.g. so that its progress bar moves. */
-export function refreshWidget() {
-  musicLibrary?.refreshWidget?.();
+export function refreshWidget(progressOnly = false) {
+  musicLibrary?.refreshWidget?.(progressOnly);
 }
 
 export function getPlaybackTuning(): Promise<PlaybackTuning> {

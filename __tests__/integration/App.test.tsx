@@ -448,6 +448,40 @@ test('only long or unknown durations need track metadata for checkpoints', async
   expect(TrackPlayer.getActiveTrack).toHaveBeenCalledTimes(1);
 });
 
+test('periodic playback checkpoints skip unnecessary writes, but preserve seeks and track changes', async () => {
+  let now = 0;
+  const clock = jest.spyOn(Date, 'now').mockImplementation(() => now);
+  try {
+    await PlaybackService();
+    const handler = jest
+      .mocked(TrackPlayer.addEventListener)
+      .mock.calls.find(
+        ([event]) => event === 'playback-progress-updated',
+      )![1] as (event: {
+      track: number;
+      position: number;
+      duration: number;
+    }) => void;
+    for (let seconds = 5; seconds <= 35; seconds += 5) {
+      now = seconds * 1000;
+      handler({ track: 0, position: seconds, duration: 180 });
+    }
+    expect(storeProgress).toHaveBeenCalledTimes(2);
+    expect(storeProgress).toHaveBeenNthCalledWith(1, 0, 5);
+    expect(storeProgress).toHaveBeenNthCalledWith(2, 0, 35);
+    now += 5000;
+    handler({ track: 0, position: 120, duration: 180 });
+    expect(storeProgress).toHaveBeenLastCalledWith(0, 120);
+    now += 5000;
+    handler({ track: 1, position: 5, duration: 180 });
+    expect(storeProgress).toHaveBeenLastCalledWith(1, 5);
+    now += 30000;
+    handler({ track: 1, position: 5, duration: 180 });
+    expect(storeProgress).toHaveBeenCalledTimes(4);
+  } finally {
+    clock.mockRestore();
+  }
+});
 test('registers headset, notification and session events', async () => {
   await PlaybackService();
   const events = jest
@@ -824,6 +858,49 @@ test('refreshes the library when MediaStore reports a change', async () => {
   expect(getDeviceTracks).toHaveBeenCalledTimes(2);
 });
 
+test('background listening updates the history once when returning to the app', async () => {
+  const appEvents = jest.mocked(AppState.addEventListener);
+  {
+    jest.mocked(getDeviceTracks).mockResolvedValue([makeTrack('1')]);
+    await renderApp();
+    const original = jest.mocked(getRecentPlayback).mock.calls.length;
+    await ReactTestRenderer.act(async () => {
+      Object.assign(AppState, { currentState: 'background' });
+      DeviceEventEmitter.emit('listeningHistoryChanged');
+      DeviceEventEmitter.emit('listeningHistoryChanged');
+    });
+    await settle();
+    expect(getRecentPlayback).toHaveBeenCalledTimes(original);
+    await ReactTestRenderer.act(async () => {
+      Object.assign(AppState, { currentState: 'active' });
+      for (const [event, listener] of appEvents.mock.calls) {
+        if (event === 'change')
+          (listener as (state: 'active') => void)('active');
+      }
+    });
+    await settle();
+    expect(getRecentPlayback).toHaveBeenCalledTimes(original + 1);
+    expect(getTopPlayed).toHaveBeenCalledTimes(original + 1);
+  }
+});
+
+test('defers MediaStore library scans while the app is in the background', async () => {
+  jest.mocked(getDeviceTracks).mockResolvedValue([makeTrack('1')]);
+  await renderApp();
+  await ReactTestRenderer.act(async () => {
+    Object.assign(AppState, { currentState: 'background' });
+    DeviceEventEmitter.emit('musicLibraryChanged');
+    DeviceEventEmitter.emit('musicLibraryChanged');
+  });
+  await settle();
+  expect(getDeviceTracks).toHaveBeenCalledTimes(1);
+  await ReactTestRenderer.act(async () => {
+    Object.assign(AppState, { currentState: 'active' });
+    DeviceEventEmitter.emit('musicLibraryChanged');
+  });
+  await settle();
+  expect(getDeviceTracks).toHaveBeenCalledTimes(2);
+});
 test('deletes a song from the device only after confirming', async () => {
   jest.mocked(getDeviceTracks).mockResolvedValue([makeTrack('1')]);
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);

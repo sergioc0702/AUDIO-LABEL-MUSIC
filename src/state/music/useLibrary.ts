@@ -183,7 +183,12 @@ export function useLibrary({
         }
         if (libraryRefreshPending.current && hasLibraryPermission.current) {
           libraryRefreshPending.current = false;
-          loadLibrary(false);
+          if (
+            AppState.currentState == null ||
+            AppState.currentState === 'active'
+          ) {
+            loadLibrary(false);
+          }
         }
       }
     },
@@ -308,7 +313,12 @@ export function useLibrary({
     const librarySubscription = DeviceEventEmitter.addListener(
       'musicLibraryChanged',
       () => {
-        if (hasLibraryPermission.current) {
+        // Returning to the foreground already rescans the library. Do not
+        // wake the UI to process MediaStore notifications while listening.
+        if (
+          hasLibraryPermission.current &&
+          (AppState.currentState == null || AppState.currentState === 'active')
+        ) {
           loadLibrary(false);
         }
       },
