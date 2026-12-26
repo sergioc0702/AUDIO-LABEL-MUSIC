@@ -1,0 +1,192 @@
+name: Android release
+
+# Match the deliberate release process used by Musica Nativa.
+# Ordinary commits keep using Verify; only a version tag or an explicit main
+# commit starts this pipeline. The validation step checks exact equality.
+on:
+  push:
+    branches: [main]
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-official-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref_type == 'tag' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      code: ${{ steps.version.outputs.code }}
+      tag: ${{ steps.version.outputs.tag }}
+      mode: ${{ steps.version.outputs.mode }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Validate explicit release and increasing version
+        id: version
+        env:
+          REQUEST_MESSAGE: ${{ github.event.head_commit.message }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/version.cjs check-release
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            git merge-base --is-ancestor "$GITHUB_SHA" origin/main || {
+              echo 'The tagged commit must already be on main.' >&2
+              exit 1
+            }
+          fi
+          tag="v$(node -p "require('./version.json').name")"
+          previous="$(git tag --list 'v*.*.*' --sort=-version:refname | grep -E '^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$' | grep -Fxv "$tag" | sed -n '1p' || true)"
+          if [[ -n "$previous" ]]; then
+            git show "$previous:version.json" > "$RUNNER_TEMP/previous-version.json"
+            node scripts/version.cjs check-newer "$RUNNER_TEMP/previous-version.json"
+          fi
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Verify TypeScript and JavaScript
+        run: |
+          npm ci
+          node --test scripts/version.test.cjs
+          npx tsc --noEmit
+          npx eslint App.tsx src __tests__ --ext .ts,.tsx
+          npm test -- --runInBand --silent
+
+      - name: Install Android SDK
+        run: sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;27.1.12297006'
+
+      - name: Verify native tests
+        working-directory: android
+        run: bash gradlew :kotlin-audio:testDebugUnitTest :app:testDebugUnitTest -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+
+      - name: Build signed release (no fallback to debug)
+        working-directory: android
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          MYMUSICAPP_RELEASE_STORE_FILE: ${{ runner.temp }}/mi-musica-release.p12
+          MYMUSICAPP_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}
+          MYMUSICAPP_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          MYMUSICAPP_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+          EXPECTED_CERT: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEYSTORE_BASE64" || -z "$MYMUSICAPP_RELEASE_STORE_PASSWORD" || -z "$MYMUSICAPP_RELEASE_KEY_ALIAS" || -z "$MYMUSICAPP_RELEASE_KEY_PASSWORD" || -z "$EXPECTED_CERT" ]]; then
+            echo 'Official signing has not been configured. No APK will be published.' >&2
+            exit 1
+          fi
+          # Decode only inside the temporary runner directory and never print credentials.
+          umask 077
+          trap 'rm -f -- "$MYMUSICAPP_RELEASE_STORE_FILE"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$MYMUSICAPP_RELEASE_STORE_FILE"
+          unset KEYSTORE_BASE64
+          bash gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a -PgithubUpdatesEnabled=true
+
+      - name: Verify package, version, bundle and private signing certificate
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          EXPECTED_CERT: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          sdk="$ANDROID_HOME/build-tools/37.0.0"
+          expected="$(printf '%s' "$EXPECTED_CERT" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          pinned="$(tr -d ':[:space:]' < android/release-cert.sha256 | tr '[:upper:]' '[:lower:]')"
+          debug_cert=fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c
+          if [[ ! "$expected" =~ ^[0-9a-f]{64}$ || "$expected" == "$debug_cert" || "$expected" != "$pinned" ]]; then
+            echo 'Expected official certificate is invalid or is the public debug certificate.' >&2
+            exit 1
+          fi
+          actual="$("$sdk/apksigner" verify --verbose --print-certs "$apk" | awk -F': ' '/certificate SHA-256 digest:/{print tolower($2)}' | sort -u)"
+          [[ "$actual" == "$expected" ]] || { echo 'APK certificate does not match the configured official key.' >&2; exit 1; }
+          badging="$("$sdk/aapt" dump badging "$apk")"
+          grep -F "package: name='com.mymusicapp.player' versionCode='$VERSION_CODE' versionName='$VERSION'" <<< "$badging" > /dev/null
+          "$sdk/aapt" dump permissions "$apk" | grep -F 'android.permission.REQUEST_INSTALL_PACKAGES' > /dev/null
+          unzip -Z1 "$apk" | grep -Fx 'assets/index.android.bundle' > /dev/null
+          mkdir -p artifacts/release
+          name="mi-musica-v${VERSION}-android-arm.apk"
+          cp "$apk" "artifacts/release/$name"
+          cp version.json artifacts/release/version.json
+          (cd artifacts/release && sha256sum "$name" version.json > SHA256SUMS.txt)
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mi-musica-android-${{ steps.version.outputs.tag }}
+          path: artifacts/release/
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.build.outputs.tag }}
+      MODE: ${{ needs.build.outputs.mode }}
+      VERSION: ${{ needs.build.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: mi-musica-android-${{ needs.build.outputs.tag }}
+          path: artifacts/release
+
+      - name: Verify downloaded release assets and publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd artifacts/release
+          sha256sum --check SHA256SUMS.txt
+          apk="mi-musica-v${VERSION}-android-arm.apk"
+          test "$(find . -maxdepth 1 -type f | wc -l)" -eq 3
+          assets=("$apk" SHA256SUMS.txt version.json)
+          args=(release create "$TAG" "${assets[@]}" --title "Mi Música $VERSION" --latest)
+          notes="$GITHUB_WORKSPACE/docs/release-notes/$TAG.md"
+          if [[ -f "$notes" ]]; then args+=(--notes-file "$notes"); else args+=(--generate-notes); fi
+          if [[ "$MODE" == tag ]]; then
+            args+=(--verify-tag)
+          else
+            # --target is ignored for an existing tag, so fail rather than
+            # creating a release at an unrelated historical commit.
+            if git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null; then
+              echo 'The release tag already exists; no release was overwritten.' >&2
+              exit 1
+            else
+              status=$?
+              [[ "$status" == 2 ]] || exit "$status"
+            fi
+            args+=(--target "$GITHUB_SHA")
+          fi
+          gh "${args[@]}"
+          gh release view "$TAG" --json tagName,url,isDraft,isPrerelease,assets
+          gh release view "$TAG" --json tagName,isDraft,isPrerelease,assets --jq 'select(.isDraft == false and .isPrerelease == false) | .tagName' | grep -Fx "$TAG"
+          actual="$(gh release view "$TAG" --json assets --jq '.assets[].name' | sort)"
+          expected="$(printf '%s\n' "${assets[@]}" | sort)"
+          [[ "$actual" == "$expected" ]] || { echo 'Published release assets did not match.' >&2; exit 1; }

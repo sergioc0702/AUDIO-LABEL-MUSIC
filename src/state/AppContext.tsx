@@ -28,6 +28,7 @@ import { useMusicController, type MusicController } from './useMusicController';
 export type Tab = 'home' | 'search' | 'library';
 export type Route =
   | { name: 'collection'; ref: CollectionRef }
+  | { name: 'stats' | 'smart' }
   | { name: 'settings' };
 export type PlayerSheet =
   | 'sleep'

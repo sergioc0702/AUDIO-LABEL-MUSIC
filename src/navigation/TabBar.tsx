@@ -1,12 +1,10 @@
+import { useForeground } from '../hooks/useForeground';
+import { useBlink } from '../hooks/useBlink';
 import { useEffect } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Animated, {
-  cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
-  withDelay,
-  withRepeat,
-  withSequence,
   withTiming,
 } from 'react-native-reanimated';
 import { Home, Library, Search } from 'lucide-react-native';
@@ -24,35 +22,13 @@ import { spacing, createStyles, useColors, strongFont } from '../theme/theme';
 
 // The bottom tab bar. Each theme picks one look with design.tabs; every look
 // keeps the same three tabs and accessibility labels.
-/** A small manga burst behind the selected tab of the Manga theme. */
-const BURST = (() => {
-  let d = '';
-  for (let n = 0; n < 18; n += 1) {
-    const a = (n / 18) * Math.PI * 2;
-    const r = n % 2 ? 0.62 : 1;
-    d += `${n ? ' L ' : 'M'}${(32 + Math.cos(a) * 31 * r).toFixed(1)} ${(
-      17 +
-      Math.sin(a) * 16 * r
-    ).toFixed(1)}`;
-  }
-  return `${d} Z`;
-})();
-
 /** The blinking ▶ of a game menu, for the Pixel theme. */
 function MenuCursor({ color }: { color: string }) {
   const reducedMotion = useReducedMotion();
-  const blink = useSharedValue(1);
-  useEffect(() => {
-    if (reducedMotion) return;
-    blink.value = withRepeat(
-      withSequence(
-        withDelay(500, withTiming(0, { duration: 0 })),
-        withDelay(500, withTiming(1, { duration: 0 })),
-      ),
-      -1,
-    );
-    return () => cancelAnimation(blink);
-  }, [blink, reducedMotion]);
+  const { music } = useApp();
+  const blink = useBlink(
+    useForeground() && !music.playerExpanded && !reducedMotion,
+  );
   const style = useAnimatedStyle(() => ({ opacity: blink.value }));
   return (
     <Animated.View style={style}>
@@ -115,15 +91,12 @@ export function TabBar() {
         style={[
           styles.tabBar,
           variant === 'blocks' && styles.blockBar,
-          variant === 'bubbles' && styles.bubbleBar,
           variant === 'hud' && styles.hudBar,
           variant === 'cursor' && styles.cursorBar,
           variant === 'horizon' && styles.horizonBar,
           variant === 'sparkle' && styles.sparkleBar,
           variant === 'neural' && styles.neuralBar,
           variant === 'flashlight' && styles.flashBar,
-          variant === 'stack' && styles.stackBar,
-          variant === 'ki' && styles.kiBar,
           { paddingBottom: insets.bottom },
         ]}
       >
@@ -150,15 +123,12 @@ export function TabBar() {
         {tabs.map((tab, index) => {
           const selected = nav.tab === tab.id;
           const inverted = variant === 'blocks' && selected;
-          const burst = variant === 'bubbles' && selected;
           const aimed = variant === 'hud' && selected;
           const boxed = variant === 'cursor' && selected;
           const sunlit = variant === 'horizon' && selected;
           const starred = variant === 'sparkle' && selected;
           const locked = variant === 'neural' && selected;
           const lit = variant === 'flashlight' && selected;
-          const stacked = variant === 'stack' && selected;
-          const charged = variant === 'ki' && selected;
           return (
             <Pressable
               key={tab.id}
@@ -183,15 +153,9 @@ export function TabBar() {
                       ? styles.lockBox
                       : lit
                       ? styles.litBox
-                      : stacked
-                      ? styles.stackBox
-                      : charged
-                      ? styles.kiBox
                       : variant === 'horizon'
                       ? [styles.tabGlyph, styles.horizonGlyph]
-                      : variant === 'bubbles' ||
-                        variant === 'hud' ||
-                        variant === 'sparkle'
+                      : variant === 'hud' || variant === 'sparkle'
                       ? styles.tabGlyph
                       : undefined
                   }
@@ -223,24 +187,11 @@ export function TabBar() {
                       top={colors.skin.sun1 ?? colors.accent}
                     />
                   ) : null}
-                  {burst ? (
-                    <Svg height={34} style={styles.burst} width={64}>
-                      <Path
-                        d={BURST}
-                        fill={colors.accent}
-                        stroke={colors.text}
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                      />
-                    </Svg>
-                  ) : null}
                   <tab.icon
                     color={
                       inverted || boxed
                         ? colors.background
-                        : locked || stacked || charged
-                        ? colors.onAccent
-                        : burst || sunlit
+                        : locked || sunlit
                         ? colors.onAccent
                         : selected
                         ? colors.accent
@@ -358,17 +309,12 @@ const useStyles = createStyles(colors => ({
     borderColor: colors.text,
   },
   blockTab: { justifyContent: 'center', minHeight: 64 },
-  bubbleBar: {
-    borderTopWidth: 2.5,
-    borderColor: colors.text,
-  },
   tabGlyph: {
     alignItems: 'center',
     height: 34,
     justifyContent: 'center',
     width: 64,
   },
-  burst: { position: 'absolute', left: 0, top: 0 },
   hudBar: {
     borderTopWidth: 1.5,
     borderColor: colors.outline,
@@ -404,29 +350,6 @@ const useStyles = createStyles(colors => ({
     position: 'absolute',
     right: 0,
     top: 0,
-  },
-  kiBar: { borderTopWidth: 2, borderColor: colors.accent },
-  kiBox: {
-    alignItems: 'center',
-    backgroundColor: colors.accent,
-    borderRadius: 17,
-    boxShadow: `0 0 16px 4px ${colors.accent}`,
-    height: 34,
-    justifyContent: 'center',
-    width: 34,
-  },
-  stackBar: { borderTopWidth: 1, borderColor: colors.outline },
-  stackBox: {
-    alignItems: 'center',
-    backgroundColor: colors.accent,
-    borderBottomColor: 'rgba(0,0,0,0.25)',
-    borderBottomWidth: 4,
-    borderRadius: 8,
-    borderTopColor: 'rgba(255,255,255,0.35)',
-    borderTopWidth: 2,
-    height: 34,
-    justifyContent: 'center',
-    width: 52,
   },
   flashBar: { borderTopWidth: 1, borderColor: colors.outline },
   litBox: {

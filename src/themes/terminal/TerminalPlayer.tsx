@@ -1,3 +1,5 @@
+import { PlayerBackdrop, PlayerArtwork } from '../../player/appearance/PlayerBackdrop';
+import { useBlink } from '../../hooks/useBlink';
 import {
   memo,
   useCallback,
@@ -6,7 +8,6 @@ import {
   type ComponentType,
 } from 'react';
 import {
-  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -19,7 +20,6 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
-  withSequence,
   withTiming,
 } from 'react-native-reanimated';
 import {
@@ -195,7 +195,7 @@ const CoverArt = memo(function CoverArtView({
     >
       <Animated.View style={[styles.clip, clip]}>
         {uri ? (
-          <Image
+          <PlayerArtwork
             fadeDuration={0}
             source={{ uri }}
             style={{ width: size, height: size }}
@@ -230,21 +230,18 @@ const CoverArt = memo(function CoverArtView({
 /* ───────── small pieces ───────── */
 
 /** The prompt at the end of the log, with a block cursor that blinks. */
-function Prompt({ color, dim }: { color: string; dim: string }) {
+function Prompt({
+  active,
+  color,
+  dim,
+}: {
+  active: boolean;
+  color: string;
+  dim: string;
+}) {
   const styles = useStyles();
   const reduced = useReducedMotion();
-  const on = useSharedValue(1);
-  useEffect(() => {
-    if (reduced) return;
-    on.value = withRepeat(
-      withSequence(
-        withTiming(1, { duration: 500, easing: Easing.steps(1) }),
-        withTiming(0, { duration: 500, easing: Easing.steps(1) }),
-      ),
-      -1,
-    );
-    return () => cancelAnimation(on);
-  }, [on, reduced]);
+  const on = useBlink(active && !reduced);
   const blink = useAnimatedStyle(() => ({ opacity: on.value }));
   return (
     <View style={styles.promptRow}>
@@ -396,11 +393,10 @@ export function TerminalPlayer({ covered, headerGesture, onClose }: SkinProps) {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
+  const trackId = kit.track?.id;
+  const trackTitle = kit.track?.title;
   const [more, setMore] = useState(false);
-  const [log, setLog] = useState<string[]>(() => [
-    '[ok] biblioteca local lista',
-    kit.track ? `> reproduciendo "${kit.track.title}"` : '> sin canción',
-  ]);
+  const [log, setLog] = useState<string[]>(['[ok] biblioteca local lista']);
   // Dark parts of the cover use the darker theme color, so a light theme
   // still shows the picture the right way round.
   const shadow = colors.isLight ? colors.text : colors.background;
@@ -411,11 +407,18 @@ export function TerminalPlayer({ covered, headerGesture, onClose }: SkinProps) {
       setLog(current => [...current, ...lines].slice(-LOG_MAX)),
     [],
   );
-  useTrackChange(kit.track?.id, () => {
-    if (kit.track) {
-      say('$ render --pixel cover.jpg', `> reproduciendo "${kit.track.title}"`);
-    }
+  useTrackChange(trackId, () => {
+    if (trackId) say('$ render --pixel cover.jpg');
   });
+  useEffect(() => {
+    say(
+      trackId
+        ? `> ${kit.isPlaying ? 'reproduciendo' : 'en pausa'} "${
+            trackTitle ?? ''
+          }"`
+        : '> sin canción',
+    );
+  }, [kit.isPlaying, say, trackId, trackTitle]);
   useEffect(() => {
     if (covered) setMore(false);
   }, [covered]);
@@ -460,6 +463,7 @@ export function TerminalPlayer({ covered, headerGesture, onClose }: SkinProps) {
 
   return (
     <View style={[styles.player, { paddingBottom: insets.bottom + 12 }]}>
+      <PlayerBackdrop />
       <DragHeader
         gesture={headerGesture}
         style={[styles.band, { paddingTop: insets.top, backgroundColor: band }]}
@@ -554,8 +558,7 @@ export function TerminalPlayer({ covered, headerGesture, onClose }: SkinProps) {
                 styles.waveBar,
                 {
                   height: `${Math.round(level * 100)}%`,
-                  backgroundColor:
-                    index < played ? colors.text : colors.outline,
+                  backgroundColor: index < played ? cmd : colors.outline,
                 },
               ]}
             />
@@ -564,7 +567,7 @@ export function TerminalPlayer({ covered, headerGesture, onClose }: SkinProps) {
         <View style={styles.times}>
           <Text style={styles.time}>[{formatTime(kit.position)}]</Text>
           <Text style={[styles.time, { color: dim }]}>
-            [-{formatTime(Math.max(0, kit.duration - kit.position))}]
+            [{formatTime(kit.duration || track.duration)}]
           </Text>
         </View>
 
@@ -584,7 +587,7 @@ export function TerminalPlayer({ covered, headerGesture, onClose }: SkinProps) {
               {line}
             </Text>
           ))}
-          <Prompt color={colors.text} dim={dim} />
+          <Prompt active={kit.visible} color={colors.text} dim={dim} />
         </View>
 
         <View style={styles.commands}>
@@ -739,7 +742,7 @@ const useStyles = createStyles(colors => {
     swatches: { flexDirection: 'row', marginTop: 4 },
     swatch: { width: 16, height: 14 },
     wave: {
-      height: 44,
+      height: 56,
       flexDirection: 'row',
       alignItems: 'flex-end',
       gap: 2,

@@ -37,12 +37,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { RepeatMode } from 'react-native-track-player';
 import { useMediaVolume } from '../../hooks/useMediaVolume';
+import { usePlayerPreferences } from '../../features/playerPreferences/PlayerPreferencesContext';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { createStyles, spacing, useColors } from '../../theme/theme';
 import { Cover } from '../../ui/Cover';
 import { Tap } from '../../ui/Tap';
 import { formatTime } from '../../utils/formatTime';
-import { PlayPauseIcon } from '../../player/PlayPauseIcon';
+import { PlayPauseIcon } from '../../player/controls/PlayPauseIcon';
+import { PlayerBackdrop } from '../../player/appearance/PlayerBackdrop';
 import { dogMood } from './dogMood';
 import { ShihTzu } from './ShihTzu';
 import {
@@ -173,7 +175,15 @@ function Note({
 }
 
 /** The album art as a sticker; it gives a little shake when the song changes. */
-function Sticker({ kit, size }: { kit: PlayerKit; size: number }) {
+function Sticker({
+  kit,
+  size,
+  coverScale,
+}: {
+  kit: PlayerKit;
+  size: number;
+  coverScale: number;
+}) {
   const styles = useStyles();
   const reduced = useReducedMotion();
   const tilt = useSharedValue(8);
@@ -198,7 +208,10 @@ function Sticker({ kit, size }: { kit: PlayerKit; size: number }) {
       pointerEvents="none"
       style={[styles.sticker, { width: size, height: size }, style]}
     >
-      <Cover size={size - 10} uri={kit.track?.artwork ?? null} />
+      <Cover
+        size={Math.min(size - 6, Math.round((size - 10) * coverScale))}
+        uri={kit.track?.artwork ?? null}
+      />
     </Animated.View>
   );
 }
@@ -248,24 +261,56 @@ function SeekBar({ kit }: { kit: PlayerKit }) {
   const [preview, setPreview] = useState<number | null>(null);
   const shown = preview ?? kit.progress;
   const enabled = kit.ready && kit.duration > 0;
+  const seek = kit.seekTo;
+  const tap = Gesture.Tap()
+    .enabled(enabled)
+    .onEnd((event, success) => {
+      if (success)
+        scheduleOnRN(
+          seek,
+          Math.max(
+            0,
+            Math.min(1, (event.x - 15) / Math.max(1, width.value - 30)),
+          ),
+        );
+    });
   const pan = Gesture.Pan()
     .enabled(enabled)
-    .minDistance(0)
+    .minDistance(3)
     .onBegin(event => {
-      scheduleOnRN(setPreview, Math.max(0, Math.min(1, event.x / width.value)));
+      scheduleOnRN(
+        setPreview,
+        Math.max(
+          0,
+          Math.min(1, (event.x - 15) / Math.max(1, width.value - 30)),
+        ),
+      );
     })
     .onUpdate(event => {
-      scheduleOnRN(setPreview, Math.max(0, Math.min(1, event.x / width.value)));
+      scheduleOnRN(
+        setPreview,
+        Math.max(
+          0,
+          Math.min(1, (event.x - 15) / Math.max(1, width.value - 30)),
+        ),
+      );
     })
-    .onEnd(event => {
-      scheduleOnRN(kit.seekTo, Math.max(0, Math.min(1, event.x / width.value)));
+    .onEnd((event, success) => {
+      if (!success) return;
+      scheduleOnRN(
+        seek,
+        Math.max(
+          0,
+          Math.min(1, (event.x - 15) / Math.max(1, width.value - 30)),
+        ),
+      );
     })
     .onFinalize(() => {
       scheduleOnRN(setPreview, null);
     });
   return (
     <View>
-      <GestureDetector gesture={pan}>
+      <GestureDetector gesture={Gesture.Exclusive(pan, tap)}>
         <View
           accessible
           accessibilityActions={[
@@ -287,23 +332,20 @@ function SeekBar({ kit }: { kit: PlayerKit }) {
           }}
           style={styles.seek}
         >
-          <View style={styles.rail} />
-          <View style={[styles.fill, { width: `${shown * 100}%` }]} />
-          <View
-            style={[
-              styles.seekThumb,
-              { left: `${shown * 100}%`, marginLeft: -shown * 30 },
-            ]}
-          >
-            <Svg height={30} viewBox="-15 -15 30 30" width={30}>
-              <Path
-                d={HEART}
-                fill="#ffffff"
-                stroke={colors.accent}
-                strokeLinejoin="round"
-                strokeWidth={2.6}
-              />
-            </Svg>
+          <View style={styles.seekInner}>
+            <View style={styles.rail} />
+            <View style={[styles.fill, { width: `${shown * 100}%` }]} />
+            <View style={[styles.seekThumb, { left: `${shown * 100}%` }]}>
+              <Svg height={30} viewBox="-15 -15 30 30" width={30}>
+                <Path
+                  d={HEART}
+                  fill="#ffffff"
+                  stroke={colors.accent}
+                  strokeLinejoin="round"
+                  strokeWidth={2.6}
+                />
+              </Svg>
+            </View>
           </View>
         </View>
       </GestureDetector>
@@ -337,12 +379,37 @@ function VolumeLine({ volume }: { volume: ReturnType<typeof useMediaVolume> }) {
     .enabled(!volume.fixed)
     .minDistance(0)
     .onBegin(event => {
-      scheduleOnRN(send, Math.max(0, Math.min(1, event.x / width.value)));
+      scheduleOnRN(volume.beginChange);
+      scheduleOnRN(
+        send,
+        Math.max(
+          0,
+          Math.min(1, (event.x - 17) / Math.max(1, width.value - 34)),
+        ),
+      );
     })
     .onUpdate(event => {
-      scheduleOnRN(send, Math.max(0, Math.min(1, event.x / width.value)));
+      scheduleOnRN(
+        send,
+        Math.max(
+          0,
+          Math.min(1, (event.x - 17) / Math.max(1, width.value - 34)),
+        ),
+      );
+    })
+    .onEnd(event => {
+      scheduleOnRN(
+        volume.change,
+        Math.max(
+          0,
+          Math.min(1, (event.x - 17) / Math.max(1, width.value - 34)),
+        ),
+      );
+    })
+    .onFinalize(() => {
+      scheduleOnRN(volume.endChange);
     });
-  const percent = Math.round(volume.level * 100);
+  const percent = volume.level * 100;
   if (volume.fixed) {
     return (
       <Text style={[type.caption, styles.center]}>
@@ -365,8 +432,8 @@ function VolumeLine({ volume }: { volume: ReturnType<typeof useMediaVolume> }) {
           accessibilityValue={{
             min: 0,
             max: 100,
-            now: percent,
-            text: `${percent} %`,
+            now: Math.round(percent),
+            text: `${Math.round(percent)} %`,
           }}
           collapsable={false}
           onAccessibilityAction={event =>
@@ -380,23 +447,20 @@ function VolumeLine({ volume }: { volume: ReturnType<typeof useMediaVolume> }) {
           }}
           style={styles.boneTrack}
         >
-          <View style={styles.boneRail} />
-          <View style={[styles.boneFill, { width: `${percent}%` }]} />
-          <View
-            style={[
-              styles.bone,
-              { left: `${percent}%`, marginLeft: -(percent / 100) * 34 },
-            ]}
-          >
-            <Svg height={24} viewBox="0 0 52 36" width={34}>
-              <Path
-                d={BONE}
-                fill="#ffffff"
-                stroke={colors.text}
-                strokeLinejoin="round"
-                strokeWidth={3.4}
-              />
-            </Svg>
+          <View style={styles.boneTrackInner}>
+            <View style={styles.boneRail} />
+            <View style={[styles.boneFill, { width: `${percent}%` }]} />
+            <View style={[styles.bone, { left: `${percent}%` }]}>
+              <Svg height={24} viewBox="0 0 52 36" width={34}>
+                <Path
+                  d={BONE}
+                  fill="#ffffff"
+                  stroke={colors.text}
+                  strokeLinejoin="round"
+                  strokeWidth={3.4}
+                />
+              </Svg>
+            </View>
           </View>
         </View>
       </GestureDetector>
@@ -551,6 +615,7 @@ function MoreOptions({
 export function KawaiiPlayer({ covered, headerGesture, onClose }: SkinProps) {
   const kit = usePlayerKit({ covered });
   const { colors, type } = useColors();
+  const { preferences } = usePlayerPreferences();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -563,6 +628,18 @@ export function KawaiiPlayer({ covered, headerGesture, onClose }: SkinProps) {
     Math.min(width - 2 * spacing.lg, height * 0.4, 380),
   );
   const dog = stage * 0.82;
+  const coverScale =
+    preferences.coverSize === 'small'
+      ? 0.86
+      : preferences.coverSize === 'large'
+      ? 1.12
+      : 1;
+  const controlGap =
+    preferences.controlsLayout === 'compact'
+      ? 20
+      : preferences.controlsLayout === 'spacious'
+      ? 40
+      : 30;
   const mood = dogMood(
     kit.isPlaying,
     volume.fixed ? 0.5 : volume.level,
@@ -619,6 +696,7 @@ export function KawaiiPlayer({ covered, headerGesture, onClose }: SkinProps) {
     <View
       style={[styles.player, { paddingBottom: insets.bottom + spacing.sm }]}
     >
+      <PlayerBackdrop />
       <DragHeader
         gesture={headerGesture}
         style={[styles.top, { paddingTop: insets.top }]}
@@ -702,14 +780,18 @@ export function KawaiiPlayer({ covered, headerGesture, onClose }: SkinProps) {
             style={[styles.dog, { left: (stage - dog) / 2, top: stage * 0.02 }]}
           >
             <ShihTzu
-              active={kit.visible}
+              active={kit.visible && (kit.isPlaying || petted)}
               bow={colors.skin.lazo}
               mood={mood}
               size={dog}
             />
           </Pressable>
           <View style={[styles.stickerSpot, { top: stage * 0.02 }]}>
-            <Sticker kit={kit} size={Math.round(stage * 0.22)} />
+            <Sticker
+              kit={kit}
+              size={Math.round(stage * 0.3)}
+              coverScale={coverScale}
+            />
           </View>
         </View>
         <Titles kit={kit} />
@@ -717,7 +799,7 @@ export function KawaiiPlayer({ covered, headerGesture, onClose }: SkinProps) {
 
       <SeekBar kit={kit} />
 
-      <View style={styles.transport}>
+      <View style={[styles.transport, { gap: controlGap }]}>
         <Tap
           accessibilityLabel="Canción anterior"
           accessibilityRole="button"
@@ -840,6 +922,7 @@ const useStyles = createStyles(colors => ({
     backgroundColor: '#ffffff',
   },
   titles: { alignSelf: 'stretch', gap: 2 },
+  seekInner: { marginHorizontal: 15, justifyContent: 'center' },
   seek: { height: 44, justifyContent: 'center' },
   rail: {
     height: 8,
@@ -853,11 +936,11 @@ const useStyles = createStyles(colors => ({
     borderRadius: 4,
     backgroundColor: colors.accent,
   },
-  seekThumb: { position: 'absolute' },
+  seekThumb: { position: 'absolute', marginLeft: -15 },
   times: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginTop: -6,
+    marginTop: 1,
   },
   time: {
     color: colors.textSecondary,
@@ -895,6 +978,7 @@ const useStyles = createStyles(colors => ({
     gap: spacing.sm,
     minHeight: 44,
   },
+  boneTrackInner: { marginHorizontal: 17, justifyContent: 'center' },
   boneTrack: { flex: 1, height: 44, justifyContent: 'center' },
   boneRail: {
     height: 6,
@@ -908,7 +992,7 @@ const useStyles = createStyles(colors => ({
     borderRadius: 3,
     backgroundColor: colors.textSecondary,
   },
-  bone: { position: 'absolute' },
+  bone: { position: 'absolute', marginLeft: -17 },
   icons: {
     flexDirection: 'row',
     justifyContent: 'space-between',

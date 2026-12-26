@@ -85,6 +85,17 @@ def releaseSigningConfigured =
 def useDebugSigningForPersonalRelease =
     project.findProperty("useDebugSigningForPersonalRelease") == "true"
 
+def githubUpdatesEnabled = project.findProperty("githubUpdatesEnabled") != "false"
+def releaseCertificate = rootProject.file("release-cert.sha256").text.trim()
+if (!(releaseCertificate ==~ /[a-f0-9]{64}/)) {
+    throw new GradleException("Invalid official release certificate fingerprint.")
+}
+def appVersion = new groovy.json.JsonSlurper().parse(rootProject.file("../version.json"))
+if (!(appVersion.name instanceof String) || !(appVersion.name ==~ /(?:0|[1-9][0-9]*)[.](?:0|[1-9][0-9]*)[.](?:0|[1-9][0-9]*)/) ||
+    !(appVersion.code instanceof Integer) || appVersion.code < 1 || appVersion.code > 2100000000) {
+    throw new GradleException("Invalid version.json: name must be X.Y.Z and code a positive Android versionCode.")
+}
+
 android {
     ndkVersion rootProject.ext.ndkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
@@ -104,13 +115,22 @@ android {
         applicationId "com.mymusicapp.player"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode appVersion.code
+        versionName appVersion.name
+        buildConfigField "boolean", "GITHUB_UPDATES_ENABLED", githubUpdatesEnabled.toString()
+        buildConfigField 'String', 'RELEASE_CERT_SHA256', '"' + releaseCertificate + '"'
         if (System.getProperty("os.name").startsWith("Windows")) {
             externalNativeBuild {
                 cmake {
                     arguments "-DCMAKE_OBJECT_PATH_MAX=250"
                 }
+            }
+        }
+    }
+    if (githubUpdatesEnabled) {
+        sourceSets {
+            release {
+                manifest.srcFile "src/github/AndroidManifest.xml"
             }
         }
     }
@@ -153,7 +173,7 @@ gradle.taskGraph.whenReady { taskGraph ->
             "Release signing is not configured. Set MYMUSICAPP_RELEASE_STORE_FILE " +
                 "(an absolute path to the keystore), MYMUSICAPP_RELEASE_STORE_PASSWORD, " +
                 "MYMUSICAPP_RELEASE_KEY_ALIAS, and MYMUSICAPP_RELEASE_KEY_PASSWORD. " +
-                "For a personal, non-updatable APK only, pass " +
+                "For personal testing with the public debug key only, pass " +
                 "-PuseDebugSigningForPersonalRelease=true."
         )
     }

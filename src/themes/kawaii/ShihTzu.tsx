@@ -1,9 +1,9 @@
+import { useDecorativeFrame } from '../../hooks/useDecorativeFrame';
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   useAnimatedProps,
   useAnimatedStyle,
-  useFrameCallback,
   useSharedValue,
   type SharedValue,
 } from 'react-native-reanimated';
@@ -178,7 +178,6 @@ const GOLD = '#dca566';
 const GOLD_DARK = '#b57d42';
 const LINE = '#6e4a3a';
 const BLUSH = '#ff9fb2';
-const VIEW = '-14 -30 328 328';
 const EAR =
   'M70 74 C 40 82 24 120 28 160 C 30 184 26 198 36 210 Q 46 200 54 212 Q 64 200 74 208 C 82 176 88 122 86 96 C 85 82 80 72 70 74 Z';
 const EAR_FUR = 'M50 112 C 44 136 44 164 50 190 M68 106 C 64 134 62 164 62 192';
@@ -243,10 +242,29 @@ function Falling({
   );
 }
 
-/** A full-size drawing layer; every layer shares the same coordinates. */
-function Art({ size, children }: { size: number; children: ReactNode }) {
+/** Keep pivots in the parent coordinate system and rasterize only the painted area. */
+function Art({
+  size,
+  bounds,
+  children,
+}: {
+  size: number;
+  bounds: [number, number, number, number];
+  children: ReactNode;
+}) {
+  const [x, y, width, height] = bounds;
+  const unit = size / 328;
   return (
-    <Svg height={size} viewBox={VIEW} width={size}>
+    <Svg
+      height={height * unit}
+      viewBox={bounds.join(' ')}
+      width={width * unit}
+      style={{
+        position: 'absolute',
+        left: (x + 14) * unit,
+        top: (y + 30) * unit,
+      }}
+    >
       {children}
     </Svg>
   );
@@ -282,9 +300,8 @@ export const ShihTzu = memo(function ShihTzuView({
   const moving =
     active && !reducedMotion && (appState === 'active' || appState === null);
 
-  const frame = useFrameCallback(info => {
+  const frame = useDecorativeFrame(dt => {
     'worklet';
-    const dt = Math.min(0.05, (info.timeSincePreviousFrame ?? 16) / 1000);
     if (transitioning.value) {
       const ease = 1 - Math.pow(0.87, dt * 30);
       const from = pose.value;
@@ -303,7 +320,7 @@ export const ShihTzu = memo(function ShihTzuView({
     time.value += dt;
     bob.value += current.bobHz * dt * Math.PI * 2;
     wag.value += current.tailHz * dt * Math.PI * 2;
-  }, false);
+  });
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', setAppState);
@@ -474,7 +491,7 @@ export const ShihTzu = memo(function ShihTzuView({
       style={{ width: size, height: size }}
     >
       <Animated.View style={layer(shadow, [150, 284])}>
-        <Art size={size}>
+        <Art size={size} bounds={[48, 269, 204, 29]}>
           <Ellipse
             cx="150"
             cy="284"
@@ -487,7 +504,7 @@ export const ShihTzu = memo(function ShihTzuView({
       </Animated.View>
       <Animated.View style={layer(root, [150, 284])}>
         <Animated.View style={layer(tail, [212, 236])}>
-          <Art size={size}>
+          <Art size={size} bounds={[204, 172, 90, 104]}>
             <Path
               d="M210 244 C 244 240 262 212 254 178 C 276 186 292 212 284 240 C 276 266 240 274 212 262 Z"
               fill={GOLD}
@@ -505,7 +522,7 @@ export const ShihTzu = memo(function ShihTzuView({
           </Art>
         </Animated.View>
         <View style={StyleSheet.absoluteFill}>
-          <Art size={size}>
+          <Art size={size} bounds={[56, 190, 188, 104]}>
             <Path
               d="M94 196 C 72 232 62 258 66 278 Q 82 268 94 282 Q 110 270 126 284 Q 150 272 174 284 Q 190 270 206 282 Q 218 268 234 278 C 238 258 228 232 206 196 Z"
               fill={FUR}
@@ -524,7 +541,7 @@ export const ShihTzu = memo(function ShihTzuView({
           </Art>
         </View>
         <Animated.View style={layer(pawLeft)}>
-          <Art size={size}>
+          <Art size={size} bounds={[94, 250, 56, 44]}>
             <Ellipse
               cx="122"
               cy="272"
@@ -544,7 +561,7 @@ export const ShihTzu = memo(function ShihTzuView({
           </Art>
         </Animated.View>
         <Animated.View style={layer(pawRight)}>
-          <Art size={size}>
+          <Art size={size} bounds={[150, 250, 56, 44]}>
             <Ellipse
               cx="178"
               cy="272"
@@ -565,7 +582,7 @@ export const ShihTzu = memo(function ShihTzuView({
         </Animated.View>
         <Animated.View style={layer(head, [150, 200])}>
           <View style={StyleSheet.absoluteFill}>
-            <Art size={size}>
+            <Art size={size} bounds={[86, 176, 128, 70]}>
               <Path
                 d="M92 182 Q 98 232 122 220 Q 130 244 150 230 Q 170 244 178 220 Q 202 232 208 182 Z"
                 fill={FUR}
@@ -576,7 +593,7 @@ export const ShihTzu = memo(function ShihTzuView({
             </Art>
           </View>
           <Animated.View style={layer(knot, [150, 52])}>
-            <Art size={size}>
+            <Art size={size} bounds={[110, -8, 84, 70]}>
               <Path
                 d="M150 56 C 128 42 114 18 128 2 C 134 16 140 12 146 -2 C 150 12 156 12 164 -2 C 172 14 168 18 176 4 C 188 20 172 44 150 56 Z"
                 fill={GOLD}
@@ -587,7 +604,7 @@ export const ShihTzu = memo(function ShihTzuView({
             </Art>
           </Animated.View>
           <View style={StyleSheet.absoluteFill}>
-            <Art size={size}>
+            <Art size={size} bounds={[48, 34, 204, 176]}>
               <Path
                 d="M150 40 C 214 40 246 88 244 132 C 242 178 200 204 150 204 C 100 204 58 178 56 132 C 54 88 86 40 150 40 Z"
                 fill={FUR}
@@ -605,7 +622,7 @@ export const ShihTzu = memo(function ShihTzuView({
             </Art>
           </View>
           <Animated.View style={layer(blush)}>
-            <Art size={size}>
+            <Art size={size} bounds={[66, 151, 168, 30]}>
               <Ellipse cx="88" cy="166" fill={BLUSH} rx="17" ry="10" />
               <Ellipse cx="212" cy="166" fill={BLUSH} rx="17" ry="10" />
             </Art>
@@ -613,7 +630,7 @@ export const ShihTzu = memo(function ShihTzuView({
           <Animated.View style={layer(openEyes)}>
             <Animated.View style={layer(blink, [150, 128])}>
               <Animated.View style={layer(look)}>
-                <Art size={size}>
+                <Art size={size} bounds={[84, 102, 132, 52]}>
                   <Ellipse cx="110" cy="128" fill="#2a1b1b" rx="21" ry="21" />
                   <Ellipse cx="190" cy="128" fill="#2a1b1b" rx="21" ry="21" />
                   <Circle cx="102" cy="120" fill="#ffffff" r="7.5" />
@@ -624,7 +641,7 @@ export const ShihTzu = memo(function ShihTzuView({
               </Animated.View>
             </Animated.View>
             <Animated.View style={layer(lids)}>
-              <Art size={size}>
+              <Art size={size} bounds={[62, 68, 176, 54]}>
                 <Rect
                   fill={GOLD}
                   height="24"
@@ -645,7 +662,7 @@ export const ShihTzu = memo(function ShihTzuView({
             </Animated.View>
           </Animated.View>
           <Animated.View style={layer(joy)}>
-            <Art size={size}>
+            <Art size={size} bounds={[82, 96, 136, 48]}>
               <G
                 fill="none"
                 stroke="#2a1b1b"
@@ -658,7 +675,7 @@ export const ShihTzu = memo(function ShihTzuView({
             </Art>
           </Animated.View>
           <Animated.View style={layer(browLeft, [110, 90])}>
-            <Art size={size}>
+            <Art size={size} bounds={[86, 78, 48, 22]}>
               <Path
                 d="M92 94 Q 110 84 128 94"
                 fill="none"
@@ -669,7 +686,7 @@ export const ShihTzu = memo(function ShihTzuView({
             </Art>
           </Animated.View>
           <Animated.View style={layer(browRight, [190, 90])}>
-            <Art size={size}>
+            <Art size={size} bounds={[166, 78, 48, 22]}>
               <Path
                 d="M172 94 Q 190 84 208 94"
                 fill="none"
@@ -680,7 +697,7 @@ export const ShihTzu = memo(function ShihTzuView({
             </Art>
           </Animated.View>
           <View style={StyleSheet.absoluteFill}>
-            <Art size={size}>
+            <Art size={size} bounds={[86, 136, 128, 70]}>
               <Ellipse cx="124" cy="166" fill="#ffffff" rx="32" ry="25" />
               <Ellipse cx="176" cy="166" fill="#ffffff" rx="32" ry="25" />
               <Ellipse cx="150" cy="184" fill="#ffffff" rx="24" ry="16" />
@@ -694,17 +711,17 @@ export const ShihTzu = memo(function ShihTzuView({
             </Art>
           </View>
           <Animated.View style={layer(open, [150, 180])}>
-            <Art size={size}>
+            <Art size={size} bounds={[128, 160, 44, 40]}>
               <Ellipse cx="150" cy="180" fill="#8c3448" rx="16" ry="15" />
             </Art>
           </Animated.View>
           <Animated.View style={layer(tongue, [150, 180])}>
-            <Art size={size}>
+            <Art size={size} bounds={[136, 165, 28, 30]}>
               <Ellipse cx="150" cy="180" fill="#ff8fa6" rx="10" ry="11" />
             </Art>
           </Animated.View>
           <View style={StyleSheet.absoluteFill}>
-            <Art size={size}>
+            <Art size={size} bounds={[116, 128, 68, 62]}>
               <AnimatedPath
                 animatedProps={mouthLeft}
                 fill="none"
@@ -741,7 +758,7 @@ export const ShihTzu = memo(function ShihTzuView({
             </Art>
           </View>
           <Animated.View style={layer(earLeft, [66, 86])}>
-            <Art size={size}>
+            <Art size={size} bounds={[18, 66, 76, 154]}>
               <Path
                 d={EAR}
                 fill={GOLD}
@@ -759,7 +776,7 @@ export const ShihTzu = memo(function ShihTzuView({
             </Art>
           </Animated.View>
           <Animated.View style={layer(earRight, [234, 86])}>
-            <Art size={size}>
+            <Art size={size} bounds={[206, 66, 76, 154]}>
               <G transform="translate(300 0) scale(-1 1)">
                 <Path
                   d={EAR}
@@ -779,7 +796,7 @@ export const ShihTzu = memo(function ShihTzuView({
             </Art>
           </Animated.View>
           <View style={StyleSheet.absoluteFill}>
-            <Art size={size}>
+            <Art size={size} bounds={[102, 32, 96, 48]}>
               <Path
                 d="M150 54 C 130 38 108 40 110 56 C 108 72 130 74 150 58 Z"
                 fill={bow}
@@ -813,7 +830,7 @@ export const ShihTzu = memo(function ShihTzuView({
             time={time}
             travel={62}
           >
-            <Art size={size}>
+            <Art size={size} bounds={[88, 134, 28, 36]}>
               <Path
                 d={DROP}
                 fill="#8fd6ff"
@@ -832,7 +849,7 @@ export const ShihTzu = memo(function ShihTzuView({
             time={time}
             travel={62}
           >
-            <Art size={size}>
+            <Art size={size} bounds={[184, 134, 28, 36]}>
               <Path
                 d={DROP}
                 fill="#8fd6ff"
@@ -851,7 +868,7 @@ export const ShihTzu = memo(function ShihTzuView({
             time={time}
             travel={34}
           >
-            <Art size={size}>
+            <Art size={size} bounds={[228, 52, 32, 40]}>
               <Path
                 d={DROP}
                 fill="#8fd6ff"
@@ -877,7 +894,7 @@ export const ShihTzu = memo(function ShihTzuView({
           time={time}
           travel={-104}
         >
-          <Art size={size}>
+          <Art size={size} bounds={[heart.x - 14, -18, 28, 32]}>
             <Path
               d={HEART}
               fill={bow}
@@ -890,7 +907,7 @@ export const ShihTzu = memo(function ShihTzuView({
       ))}
       {quiet ? null : (
         <Animated.View style={layer(bubble)}>
-          <Art size={size}>
+          <Art size={size} bounds={[-14, -30, 144, 70]}>
             <Rect
               fill="#ffffff"
               height="40"

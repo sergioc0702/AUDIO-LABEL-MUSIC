@@ -11,7 +11,8 @@ $androidSdk = Join-Path $env:LOCALAPPDATA 'Android\Sdk'
 $gradleWrapper = Join-Path $androidRoot 'gradlew.bat'
 $builtApk = Join-Path $androidRoot 'app\build\outputs\apk\release\app-release.apk'
 $debugApk = Join-Path $androidRoot 'app\build\outputs\apk\debug\app-debug.apk'
-$destinationApk = Join-Path $projectRoot 'MiMusica.apk'
+$destinationDirectory = Join-Path $projectRoot 'artifacts\apk\current'
+$destinationApk = Join-Path $destinationDirectory 'MiMusica.apk'
 $jar = Join-Path $javaHome 'bin\jar.exe'
 
 if (-not (Test-Path -LiteralPath (Join-Path $javaHome 'bin\java.exe'))) {
@@ -72,6 +73,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "La firma del APK no se pudo verificar: '$builtApk'."
 }
 
+New-Item -ItemType Directory -Path $destinationDirectory -Force | Out-Null
 Copy-Item -LiteralPath $builtApk -Destination $destinationApk -Force
 
 foreach ($obsoleteApk in @($builtApk, $debugApk)) {
@@ -81,18 +83,6 @@ foreach ($obsoleteApk in @($builtApk, $debugApk)) {
         [IO.Path]::GetFullPath($destinationApk)
     ) {
         Remove-Item -LiteralPath $obsoleteApk -Force
-    }
-}
-
-$signingDirectory = Join-Path $env:LOCALAPPDATA 'MiMusicApp\signing'
-if ($UseDebugSigningForPersonalRelease) {
-    foreach ($obsoleteSigningFile in @(
-        (Join-Path $signingDirectory 'mymusicapp-release.p12'),
-        (Join-Path $signingDirectory 'release-password.dpapi')
-    )) {
-        if (Test-Path -LiteralPath $obsoleteSigningFile) {
-            Remove-Item -LiteralPath $obsoleteSigningFile -Force
-        }
     }
 }
 

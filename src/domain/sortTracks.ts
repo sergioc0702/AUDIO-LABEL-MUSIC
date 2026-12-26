@@ -1,6 +1,14 @@
 import type { Track } from '../types/Track';
 
-export type TrackSort = 'titleAsc' | 'titleDesc' | 'dateAdded';
+export type TrackSort =
+  | 'titleAsc'
+  | 'titleDesc'
+  | 'dateAdded'
+  | 'artist'
+  | 'album'
+  | 'duration'
+  | 'year'
+  | 'albumTrack';
 
 const compareText = new Intl.Collator('es', {
   numeric: true,
@@ -9,6 +17,9 @@ const compareText = new Intl.Collator('es', {
 
 const spanishGenres: Record<string, string> = {
   ambient: 'Ambiental',
+  'latin music': 'Latina',
+  'latinalainen musiikki': 'Latina',
+  metalli: 'Metal',
   alternative: 'Alternativo',
   'alternative rock': 'Rock alternativo',
   blues: 'Blues',
@@ -73,13 +84,33 @@ export function normalizeGenre(genre: string | null | undefined): string {
 
 export function sortTracks(tracks: Track[], sort: TrackSort): Track[] {
   return [...tracks].sort((first, second) => {
+    const byTitle = () => compareText(first.title, second.title);
     switch (sort) {
       case 'titleAsc':
-        return compareText(first.title, second.title);
+        return byTitle();
       case 'titleDesc':
         return compareText(second.title, first.title);
       case 'dateAdded':
         return second.dateAdded - first.dateAdded;
+      case 'artist':
+        return compareText(first.artist, second.artist) || byTitle();
+      case 'album':
+        return compareText(first.album, second.album) || byTitle();
+      case 'duration':
+        return first.duration - second.duration || byTitle();
+      case 'year':
+        return (
+          (first.year ?? Number.MAX_SAFE_INTEGER) -
+            (second.year ?? Number.MAX_SAFE_INTEGER) || byTitle()
+        );
+      case 'albumTrack':
+        return (
+          compareText(first.album, second.album) ||
+          (first.discNumber ?? 1) - (second.discNumber ?? 1) ||
+          (first.trackNumber ?? Number.MAX_SAFE_INTEGER) -
+            (second.trackNumber ?? Number.MAX_SAFE_INTEGER) ||
+          byTitle()
+        );
     }
   });
 }

@@ -12,7 +12,7 @@ Reanimated 4 + react-native-worklets, Gesture Handler, react-native-svg,
 lucide-react-native y una copia propia de react-native-track-player con
 KotlinAudio en `android/kotlin-audio/`.
 
-- Repositorio: `github.com/sergioc0702/AUDIO-LABEL-MUSIC`, rama única `main`.
+- Repositorio: `github.com/sergioc0702/AUDIO-LABEL-MUSIC`, rama principal `main`. Trabajos locales por rama. No publiques ni generes una versión sin autorización.
 - El dueño habla español: responde en español. El código, los nombres y los
   comentarios van en inglés; los textos de la interfaz, en español.
 
@@ -20,25 +20,26 @@ KotlinAudio en `android/kotlin-audio/`.
 
 ```bash
 npm install                    # aplica patches/ con patch-package
+node --test scripts/version.test.cjs # validación de versiones y releases
 npx tsc --noEmit               # tipos: debe quedar sin errores
 npx eslint App.tsx src __tests__ --ext .ts,.tsx   # 0 errores (avisos tolerados)
 npx jest --silent              # todos los tests deben pasar
 ```
 
-APK personal (PowerShell). Tarda unos 2 minutos y deja `MiMusica.apk` en la raíz:
+APK personal (PowerShell). Genera `artifacts/apk/current/MiMusica.apk` con la clave de pruebas:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-apk.ps1 -UseDebugSigningForPersonalRelease
 ```
 
 - El aviso de que terminó llega tarde porque el demonio de Gradle retiene la
-  salida. Vigila en paralelo la fecha de `MiMusica.apk` y avisa en cuanto
+  salida. Vigila en paralelo la fecha de `artifacts/apk/current/MiMusica.apk` y avisa en cuanto
   cambie.
 - Al terminar, detén Gradle con `cd android; .\gradlew --stop`, porque el PC
   tiene poco espacio y poca memoria.
-- Comprueba que la fecha de `MiMusica.apk` sea posterior al inicio de la
+- Comprueba que la fecha de `artifacts/apk/current/MiMusica.apk` sea posterior al inicio de la
   compilación.
-- Para instalar: `adb install -r MiMusica.apk`, con el adb de
+- Para instalar: `adb install -r artifacts/apk/current/MiMusica.apk`, con el adb de
   `%LOCALAPPDATA%\Android\Sdk\platform-tools`. En Git Bash usa
   `MSYS_NO_PATHCONV=1` con adb.
 
@@ -49,7 +50,32 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr" ANDROID_HOME="$LO
 cd android && ./gradlew :kotlin-audio:testDebugUnitTest
 ```
 
+## Versiones y publicación
+
+- `version.json` contiene la versión visible y el `versionCode` de Android.
+- `node scripts/version.cjs prepare X.Y.Z` prepara una versión mayor e incrementa
+  el código de Android. Nunca cambia Git ni publica por sí solo.
+- `.github/workflows/verify.yml` comprueba los cambios normales; `release.yml`
+  firma y publica únicamente una etiqueta coincidente o un commit exacto
+  `Release vX.Y.Z` en `main`. Las versiones anteriores no se sobrescriben.
+- Un release oficial requiere una clave privada, credenciales de firma en
+  GitHub Actions y la comprobación de su certificado. Nunca uses la clave
+  de depuración pública para un release oficial, ni elimines una clave de
+  firma existente por limpiar o compilar. No reinstales ni migres el teléfono
+  por cambiar de firma sin respaldo y autorización.
+- La guía completa está en [docs/releases.md](docs/releases.md).
+- Actualizador GitHub: `src/features/updates/` (estado, aviso y ajustes),
+  `android/app/src/main/java/com/mymusicapp/player/updates/` (red, límites,
+  SHA-256, paquete, certificado, caché e instalador). No usa servicios
+  permanentes ni instala silenciosamente. La comprobación automática se
+  limita a una cada 24 horas mientras la app esté en primer plano.
+- La compilación con `-PgithubUpdatesEnabled=false` excluye el permiso
+  `REQUEST_INSTALL_PACKAGES` y el proveedor de archivos; no usar el canal
+  GitHub para la edición de Play Store.
+
 ## Cómo está armado
+
+Consulta también [docs/architecture.md](docs/architecture.md). Las pruebas se agrupan por dominio, servicios, reproductor, temas, interfaz, funciones e integración; los APK no pertenecen al código fuente.
 
 ```
 App.tsx                      pantallas, mini-reproductor, pestañas y hojas
@@ -81,22 +107,22 @@ src/
       sleepTimer.ts, playbackErrors.ts
     lyricsSearch.ts          LRCLIB
   native/musicLibrary.ts     puente con el módulo nativo
-  screens/                   Inicio (+ HomeShortcuts), Buscar, Biblioteca,
-                             detalle, Ajustes (+ SettingsSheets) y SelectionBar
+  screens/                   pantallas agrupadas por función
+    home/                    Inicio y accesos rápidos
+    library/                 biblioteca, colecciones, índice y selección
+    search/                  búsqueda
+    settings/                ajustes y hojas
+    listening/               historial de escucha
   navigation/TabBar.tsx      barra de pestañas (un aspecto por design.tabs)
   player/                    piezas comunes del reproductor
-    PlaybackWindow.tsx       ventana que se abre y se cierra deslizando
-    ThemedPlayer.tsx         elige el reproductor del tema activo
-    MiniPlayer.tsx           mini-reproductor (un aspecto por design.mini)
-    TrackMenu.tsx            menú de una canción
-    PlaylistDialogs.tsx      añadir a lista, nombre, borrar y elegir canciones
-    sheets/                  una hoja por archivo: temporizador, velocidad,
+    window/                  PlaybackWindow, PlaybackPanel, MiniPlayer, ThemedPlayer
+    controls/                controles, progreso, SeekBar, cola y PlayPauseIcon
+    dialogs/                 TrackMenu, PlaylistDialogs y sus estilos
+    appearance/              PlayerBackdrop, apariencia y movimiento
+    sheets/                  una hoja por función: temporizador, velocidad,
                              ecualizador, letras, tema y paleta, cola
-    PlaybackQueue.tsx, controls.tsx …
-    kit/                     lo que comparten los reproductores con tema
-      playerKit.tsx          usePlayerKit, SeekArea, DragHeader, useTrackChange
-      sceneClock.ts          useSceneClock y formas SVG animadas
-      Marquee.tsx            título en una línea que se desplaza
+    kit/                     usePlayerKit, reloj de escena, marquesina y helpers
+  features/                  listeningStats, playerPreferences, smartPlaylists, updates, updates
   theme/                     el motor de temas
     types.ts                 ThemeDefinition, ThemeDesign, Palette
     design.ts                themedDesign y baseRadius
@@ -139,7 +165,7 @@ android/kotlin-audio/        copia propia de KotlinAudio
 
 - **Selección múltiple:** `selectedIds` vive en `state/music/useSelection.ts`. Las filas
   la reciben con `useTrackSelection()` y la barra es
-  `src/screens/SelectionBar.tsx`. Una pulsación larga marca la canción; el menú
+  `src/screens/library/SelectionBar.tsx`. Una pulsación larga marca la canción; el menú
   queda en el botón ⋮. La selección se vacía al cambiar de pantalla o con Atrás.
 - **Carpetas ocultas** (`excludedFolders`) y **datos corregidos**
   (`trackEdits`) son preferencias en JSON que se aplican en `loadLibrary`. Los
@@ -170,16 +196,12 @@ android/kotlin-audio/        copia propia de KotlinAudio
 | `terminal` | `TerminalPlayer.tsx` | Consola con la carátula en pixel art nativo |
 | `tornamesa` | `TurntablePlayer.tsx` | Deck de DJ con scratch, pitch y START·STOP |
 | `mixtape` | `MixtapePlayer.tsx` | Walkman con casete y la portada en la etiqueta |
-| `taquilla` | `TicketPlayer.tsx` | Boleta con talón que se arranca, sello y foil |
 | `pixel` | `PixelPlayer.tsx` | Consola portátil con cartucho |
 | `vaporwave` | `VaporwavePlayer.tsx` | Atardecer VHS con portada flotante y reflejo |
-| `manga` | `MangaPlayer.tsx` (+ `chapterKanji`) | Página de manga con viñetas y onomatopeyas |
 | `naveespacial` | `NaveEspacialPlayer.tsx` | Cabina que viaja entre canciones |
 | `constelacion` | `ConstelacionPlayer.tsx` (+ `starFigures`) | Bestiario de animales de estrellas |
 | `cyberpunk` | `CyberpunkPlayer.tsx` | Ruta neural por un Neo-Tokio con letreros en japonés |
 | `terror` | `TerrorPlayer.tsx` | Linterna que recorre sola una habitación con algo dentro |
-| `bloques` | `BloquesPlayer.tsx` (+ `blockPieces`) | La portada se arma con piezas que caen |
-| `poder` | `PoderPlayer.tsx` | Esfera de energía que se carga con la canción |
 
 Todos están rediseñados y probados en el teléfono.
 
@@ -188,10 +210,10 @@ Todos están rediseñados y probados en el teléfono.
 - `theme.ts` exporta un `ThemeDefinition`: `design` y seis paletas.
 - `design` (con `themedDesign(player, fuenteTítulos, fuenteTexto, opciones)`)
   elige las fuentes, los radios y el aspecto de cuatro partes de la app:
-  - `player`: qué reproductor muestra `src/player/ThemedPlayer.tsx`;
-  - `home`: los accesos de `src/screens/HomeScreen.tsx`;
+  - `player`: qué reproductor muestra `src/player/window/ThemedPlayer.tsx`;
+  - `home`: los accesos de `src/screens/home/HomeScreen.tsx`;
   - `tabs`: la barra de `src/navigation/TabBar.tsx`;
-  - `mini`: el mini-reproductor de `src/player/MiniPlayer.tsx`.
+  - `mini`: el mini-reproductor de `src/player/window/MiniPlayer.tsx`.
 - Cada paleta trae los colores generales de la app más `skin`
   (`Record<string,string>`), con los colores propios del tema. Los
   reproductores los leen como `colors.skin` y las fuentes como
@@ -218,14 +240,14 @@ Todos están rediseñados y probados en el teléfono.
    `PlayerStyle` en `src/theme/types.ts`.
 2. Regístralo en `src/themes/catalog.ts`, en el orden en que debe salir.
 3. Crea `src/themes/<id>/<Nombre>Player.tsx` y regístralo en
-   `src/player/ThemedPlayer.tsx`.
+   `src/player/window/ThemedPlayer.tsx`.
 4. Si trae un aspecto nuevo de inicio, pestañas o mini-reproductor, añade la
    variante a `ThemeDesign` y dibújala en el archivo correspondiente.
 5. Fuentes nuevas: `android/app/src/main/assets/fonts/` con su licencia en
    `licencias/`, solo si son libres y gratuitas.
-6. Tests: actualiza `__tests__/themeDesigns.test.ts` (lista de temas, fuentes,
+6. Tests: actualiza `__tests__/themes/themeDesigns.test.ts` (lista de temas, fuentes,
    claves de `skin`) y añade el test de su reproductor en
-   `__tests__/App.test.tsx`.
+   `__tests__/integration/App.test.tsx`.
 
 ### Nativo
 
@@ -256,8 +278,11 @@ Todos están rediseñados y probados en el teléfono.
 
 ## Estado y pendientes
 
-Todo está en `main`. Pasan tsc, eslint (0 errores), 269 tests de jest y los
-tests de Kotlin de `:kotlin-audio` y `:app`.
+La reorganización del 26 de diciembre se verificó localmente en la rama
+`codex/fase-1` (sin publicar): tsc, ESLint (0 errores), 293 pruebas Jest y
+32 pruebas Kotlin de `:kotlin-audio` y `:app`. Gradle regeneró el bundle
+y confirmó la compilación de release; el APK tiene el mismo SHA-256 que
+la versión refinada instalada en el teléfono. No se cambió la lógica.
 
 El dueño probó en el teléfono y confirmó que funcionan: el fundido, el volumen
 parejo, la selección múltiple, las carpetas ocultas, editar datos, los audios
@@ -382,14 +407,14 @@ primeras.
 **Colores:**
 - El texto siempre va sobre su pareja de color: `skin.onHot` sobre `skin.hot`,
   `onControl` sobre `control`, `onAccent` sobre `accent`.
-- `__tests__/themes.test.ts` exige estos contrastes:
+- `__tests__/themes/themes.test.ts` exige estos contrastes:
   - texto y `textSecondary`: 4.5 o más;
   - `accent`: 3 o más;
   - `danger`: 4.5 o más;
   - `onAccent` sobre `accent` y `onControl` sobre `control`: 4.5 o más.
 - Cada color de `skin` que lee un reproductor debe existir en sus seis
   paletas; si falta, el color sale vacío sin avisar. `themeDesigns.test.ts`
-  lo comprueba para Terror, Cyberpunk, Bloques y Poder.
+  lo comprueba para Terror y Cyberpunk.
 - Los colores de un tema no deben parecerse a los de otro.
 
 **Audio:**
@@ -404,7 +429,7 @@ primeras.
 - El test `outputSurvivesTheDecoderReusingTheInputBuffer` cubre ese caso.
 
 **Tests:**
-- `__tests__/App.test.tsx` usa estas utilidades: `renderApp`, `press(label)`,
+- `__tests__/integration/App.test.tsx` usa estas utilidades: `renderApp`, `press(label)`,
   `hasLabel`, `screenText`, `setActive`, `settle` y `makeTrack`.
 - Cada reproductor rediseñado tiene su propio test, que comprueba:
   - las etiquetas de accesibilidad;
@@ -414,7 +439,7 @@ primeras.
 - Si un tema mueve herramientas al menú "Más", añádelo a la lista de excepción
   de `the %s theme brings its own player`.
 - Al añadir una función al puente `src/native/musicLibrary.ts`, añádela también
-  al `jest.mock` de ese módulo en `__tests__/App.test.tsx`; si falta, la app
+  al `jest.mock` de ese módulo en `__tests__/integration/App.test.tsx`; si falta, la app
   de prueba falla al llamarla.
 - Un test que cambia `getStoredPreference` debe dejarlo al final como estaba
   (`mockResolvedValue(null)`), porque los mocks se comparten entre tests.

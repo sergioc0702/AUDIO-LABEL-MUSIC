@@ -1,5 +1,5 @@
 import type { Playlist, Track } from '../types/Track';
-import { normalizeGenre } from './sortTracks';
+import { normalizeGenre, sortTracks } from './sortTracks';
 
 export type TrackGroup = {
   key: string;
@@ -76,7 +76,11 @@ export function artistKey(track: Track) {
 
 export function groupAlbums(tracks: Track[]) {
   return cachedGroups(tracks, 'albums', () =>
-    groupTracks(tracks, albumKey, track => track.album),
+    groupTracks(tracks, albumKey, track => track.album).map(group =>
+      group.tracks.some(track => track.trackNumber || track.discNumber)
+        ? { ...group, tracks: sortTracks(group.tracks, 'albumTrack') }
+        : group,
+    ),
   );
 }
 
@@ -102,11 +106,34 @@ export function groupFolders(tracks: Track[]) {
 
 export function groupGenres(tracks: Track[]) {
   return cachedGroups(tracks, 'genres', () => {
-    const withGenre = tracks.filter(track => normalizeGenre(track.genre));
-    return groupTracks(
-      withGenre,
-      track => `genre:${normalizeGenre(track.genre)}`,
-      track => normalizeGenre(track.genre),
+    const taggedTracks = tracks.flatMap(track => {
+      const genres = (track.genre ?? '')
+        .split(/[;,|]+/)
+        .map(normalizeGenre)
+        .filter(Boolean);
+      return [
+        ...new Map(genres.map(genre => [normalizeText(genre), genre])).values(),
+      ].map(genre => ({ track, genre }));
+    });
+    const groups = new Map<string, TrackGroup>();
+    taggedTracks.forEach(({ track, genre }) => {
+      const key = `genre:${normalizeText(genre)}`;
+      const group = groups.get(key);
+      if (group) {
+        group.tracks.push(track);
+        group.artwork = group.artwork ?? track.artwork;
+      } else {
+        groups.set(key, {
+          key,
+          name: genre,
+          artist: track.artist,
+          artwork: track.artwork,
+          tracks: [track],
+        });
+      }
+    });
+    return [...groups.values()].sort((a, b) =>
+      compareGroupNames(a.name, b.name),
     );
   });
 }

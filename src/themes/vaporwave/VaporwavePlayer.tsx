@@ -1,6 +1,6 @@
+import { PlayerBackdrop, PlayerArtwork } from '../../player/appearance/PlayerBackdrop';
 import { useState, type ReactNode } from 'react';
 import {
-  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -441,7 +441,7 @@ function FloatingCover({
       </Svg>
       <View style={[base.coverInner, { width: inner, height: inner }]}>
         {artwork ? (
-          <Image
+          <PlayerArtwork
             resizeMode="cover"
             source={{ uri: artwork }}
             style={{ width: inner, height: inner }}
@@ -482,7 +482,7 @@ function Reflection({
     >
       <View style={base.flip}>
         {artwork ? (
-          <Image
+          <PlayerArtwork
             resizeMode="cover"
             source={{ uri: artwork }}
             style={{ width: size, height: size }}
@@ -956,6 +956,7 @@ export function VaporwavePlayer({
         { paddingTop: insets.top, paddingBottom: insets.bottom },
       ]}
     >
+      <PlayerBackdrop />
       <DragHeader gesture={headerGesture} style={styles.header}>
         <Pressable
           accessibilityLabel="Cerrar reproductor"
@@ -1046,7 +1047,7 @@ export function VaporwavePlayer({
             TRACKING ▮▮▮▯
           </Text>
           <Text style={[styles.time, { color: s.sub }]}>
-            -{formatTime(Math.max(0, kit.duration - kit.position))}
+            {formatTime(kit.duration || kit.track.duration)}
           </Text>
         </View>
 
@@ -1190,9 +1191,9 @@ const base = StyleSheet.create({
   osdOver: { position: 'absolute', left: 0, top: 0 },
   rec: { position: 'absolute', right: 12, top: 8, color: '#ff3355' },
   osdBottom: { position: 'absolute', left: 12, bottom: 8 },
-  ghost: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0.85 },
-  ghostA: { transform: [{ translateX: 2 }] },
-  ghostB: { transform: [{ translateX: -2 }] },
+  ghost: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0.38 },
+  ghostA: { transform: [{ translateX: 1 }] },
+  ghostB: { transform: [{ translateX: -1 }] },
   deckKey: {
     borderRadius: 8,
     alignItems: 'center',

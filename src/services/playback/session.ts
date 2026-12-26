@@ -35,19 +35,35 @@ export function rememberSessionDetails(next: Partial<SessionDetails>) {
   details = { ...details, ...next };
 }
 
-export async function saveSession() {
+// A slow read must not resurrect a queue cleared by a later action.
+let revision = 0;
+export function clearSession() {
+  revision++;
+  return storeSession('');
+}
+
+/** Keep the unshuffled order in sync with every queue edit, including deletion. */
+export function persistQueue(ids: string[], original: Pick<Track, 'id'>[]) {
+  rememberSessionDetails({ originalTrackIds: original.map(item => item.id) });
+  const operation = ids.length === 0 ? clearSession() : saveSession(ids);
+  operation.catch(() => undefined);
+}
+
+export async function saveSession(knownIds?: string[]) {
+  const request = ++revision;
   const [queue, index, progress, repeatMode] = await Promise.all([
-    TrackPlayer.getQueue(),
+    knownIds ??
+      TrackPlayer.getQueue().then(items => items.map(item => String(item.id))),
     TrackPlayer.getActiveTrackIndex(),
     TrackPlayer.getProgress(),
     TrackPlayer.getRepeatMode(),
   ]);
-  if (queue.length === 0 || index === undefined) {
+  if (request !== revision || index === undefined || !queue[index]) {
     return;
   }
   const session: PlaybackSession = {
     ...details,
-    trackIds: queue.map(item => String(item.id)),
+    trackIds: queue,
     index,
     position: progress.position,
     repeatMode,
@@ -84,14 +100,19 @@ export async function restoreSession(
     return [];
   }
   const activeId = session.trackIds[session.index];
-  const activeIndex = queue.findIndex(track => track.id === activeId);
+  // Count surviving entries before the saved slot, including duplicates.
+  const before = session.trackIds
+    .slice(0, session.index)
+    .filter(id => tracksById.has(id)).length;
+  const activeIndex = Math.min(before, queue.length - 1);
 
   await TrackPlayer.setPlayWhenReady(false);
   await TrackPlayer.add(queue.map(toPlayerTrack));
-  if (activeIndex >= 0) {
-    skipNextResume(activeId);
-    await TrackPlayer.skip(activeIndex, session.position);
-  }
+  skipNextResume(queue[activeIndex].id);
+  await TrackPlayer.skip(
+    activeIndex,
+    queue[activeIndex].id === activeId ? session.position : 0,
+  );
   await TrackPlayer.setRepeatMode(session.repeatMode ?? RepeatMode.Off);
   rememberSessionDetails({
     originalTrackIds: session.originalTrackIds ?? session.trackIds,

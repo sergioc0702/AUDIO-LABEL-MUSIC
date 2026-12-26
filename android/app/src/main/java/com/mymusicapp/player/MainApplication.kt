@@ -2,6 +2,7 @@ package com.mymusicapp.player
 
 import android.app.Application
 import com.mymusicapp.player.library.MusicLibraryPackage
+import com.mymusicapp.player.updates.AppUpdatesPackage
 import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
 import com.facebook.react.ReactHost
@@ -16,6 +17,7 @@ class MainApplication : Application(), ReactApplication {
       packageList =
         PackageList(this).packages.apply {
           add(MusicLibraryPackage())
+          add(AppUpdatesPackage())
         },
     )
   }

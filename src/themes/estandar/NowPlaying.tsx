@@ -1,3 +1,5 @@
+import { usePlayerAppearance } from '../../player/appearance/playerAppearance';
+import { PlayerBackdrop } from '../../player/appearance/PlayerBackdrop';
 import { useRef } from 'react';
 import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -31,10 +33,10 @@ import { IconButton } from '../../ui/Buttons';
 import { Cover } from '../../ui/Cover';
 import { Tap } from '../../ui/Tap';
 import { formatTime } from '../../utils/formatTime';
-import { PlayPauseIcon } from '../../player/PlayPauseIcon';
+import { PlayPauseIcon } from '../../player/controls/PlayPauseIcon';
 import { PlayerScene } from './PlayerScene';
-import { PlayerSeekBar } from '../../player/PlayerSeekBar';
-import { acceptsSwipe, clamp, playerMotion } from '../../player/playerMotion';
+import { PlayerSeekBar } from '../../player/controls/PlayerSeekBar';
+import { acceptsSwipe, clamp, playerMotion } from '../../player/appearance/playerMotion';
 import { useSleepTimer } from '../../player/sheets';
 
 function Tool({
@@ -132,13 +134,30 @@ export function NowPlaying({
   const landscape = availableWidth >= 620 && width > height;
   const toolsWrap =
     (landscape ? availableWidth / 2 : availableWidth) < 350 || fontScale > 1.25;
-  const coverSize = Math.max(
-    1,
-    Math.min(
-      landscape ? availableWidth * 0.42 : availableWidth - spacing.xl * 2,
-      landscape ? height - insets.top - insets.bottom - 100 : height * 0.44,
-      416,
-    ),
+  const appearance = usePlayerAppearance();
+  const sizeFactor =
+    appearance?.coverSize === 'small'
+      ? 0.78
+      : appearance?.coverSize === 'large'
+      ? 1.14
+      : 1;
+  const gap =
+    appearance?.controlsLayout === 'compact'
+      ? 4
+      : appearance?.controlsLayout === 'spacious'
+      ? 16
+      : undefined;
+  const coverSize = Math.min(
+    landscape ? availableWidth * 0.44 : availableWidth - spacing.lg * 2,
+    sizeFactor *
+      Math.max(
+        1,
+        Math.min(
+          landscape ? availableWidth * 0.42 : availableWidth - spacing.xl * 2,
+          landscape ? height - insets.top - insets.bottom - 100 : height * 0.44,
+          416,
+        ),
+      ),
   );
   const x = useSharedValue(0);
   const skipPending = useSharedValue(false);
@@ -212,11 +231,14 @@ export function NowPlaying({
 
   return (
     <View style={styles.player}>
-      <PlayerScene
-        active={isPlaying && playerExpanded && !covered}
-        artwork={track.artwork}
-        palette={palette}
-      />
+      <PlayerBackdrop />
+      {appearance?.background === 'theme' && (
+        <PlayerScene
+          active={isPlaying && playerExpanded && !covered}
+          artwork={track.artwork}
+          palette={palette}
+        />
+      )}
       <View
         style={[
           styles.top,
@@ -274,7 +296,11 @@ export function NowPlaying({
             </View>
           </GestureDetector>
           <View
-            style={[styles.controls, landscape && styles.landscapeControls]}
+            style={[
+              styles.controls,
+              landscape && styles.landscapeControls,
+              gap !== undefined && { gap },
+            ]}
           >
             <View style={styles.metadata}>
               <View style={styles.trackText}>
@@ -311,6 +337,7 @@ export function NowPlaying({
             <View
               style={[
                 styles.transport,
+                gap !== undefined && { paddingVertical: gap },
                 landscape && styles.landscapeTransport,
                 availableWidth < 288 && styles.compactTransport,
               ]}

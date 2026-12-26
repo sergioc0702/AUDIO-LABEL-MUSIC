@@ -1,21 +1,29 @@
 import { useCallback } from 'react';
 import { Alert } from 'react-native';
 import {
-  createPlaylist,
+  restoreLibrary,
   exportBackupFile,
   getPlaylists,
   getStoredLyrics,
+  getListeningHistory,
+  getStoredPreference,
+  getStoredAppearance,
   importBackupFile,
   importLrcFile,
   removeStoredLyrics,
-  setPlaylistTracks,
   setTrackAsRingtone,
-  setTrackFavorite,
   shareTrackFile,
   storeLyrics,
+  storePreference,
+  storeAppearance,
 } from '../../native/musicLibrary';
 import type { Playlist, Track } from '../../types/Track';
 import { buildBackup, matchBackup, readBackup } from '../../domain/backup';
+import {
+  packCorrections,
+  mergeCorrections,
+} from '../../domain/backupCorrections';
+import { appThemes, resolveAppearance } from '../../themes/catalog';
 import { parseLrc } from '../../domain/lyrics';
 import { formatTrackCount } from '../../utils/formatTrackCount';
 import { describeFailure } from './failure';
@@ -27,6 +35,7 @@ import type { Notices } from './useNotices';
  */
 export function useTrackFiles({
   tracks,
+  backupTracks = tracks,
   favoriteIds,
   setFavoriteIds,
   playlists,
@@ -36,6 +45,8 @@ export function useTrackFiles({
   showQueueNotice,
 }: {
   tracks: Track[];
+  /** Raw MediaStore tracks, before local metadata corrections. */
+  backupTracks?: Track[];
   favoriteIds: Set<string>;
   setFavoriteIds: (update: (ids: Set<string>) => Set<string>) => void;
   playlists: Playlist[];
@@ -78,7 +89,53 @@ export function useTrackFiles({
   }
   async function exportLibraryBackup() {
     try {
-      const backup = buildBackup(tracks, favoriteIds, playlists);
+      const preferenceKeys = [
+        'hideShortAudio',
+        'excludedFolders',
+        ...appThemes.map(theme => `playerPreferences:${theme.id}`),
+      ];
+      const entries = await Promise.all(
+        preferenceKeys.map(
+          async key => [key, await getStoredPreference(key)] as const,
+        ),
+      );
+      const preferences: Record<string, unknown> = Object.fromEntries(
+        entries.filter(
+          (entry): entry is readonly [string, string] => entry[1] !== null,
+        ),
+      );
+      preferences.corrections = packCorrections(
+        backupTracks,
+        await getStoredPreference('trackEdits'),
+      );
+      const lyrics: { track: Track; contents: string }[] = [];
+      for (let start = 0; start < backupTracks.length; start += 32) {
+        const batch = backupTracks.slice(start, start + 32);
+        const found = await Promise.all(
+          batch.map(async track => {
+            const contents = await getStoredLyrics(track.id);
+            return contents ? { track, contents } : null;
+          }),
+        );
+        lyrics.push(
+          ...found.filter(
+            (item): item is { track: Track; contents: string } => item !== null,
+          ),
+        );
+      }
+      const byId = new Map(backupTracks.map(track => [track.id, track]));
+      const history = (await getListeningHistory()).flatMap(entry => {
+        const track = byId.get(entry.trackId);
+        return track
+          ? [{ track, playedAt: entry.playedAt, listenedMs: entry.listenedMs }]
+          : [];
+      });
+      const backup = buildBackup(backupTracks, favoriteIds, playlists, {
+        preferences,
+        lyrics,
+        history,
+        appearance: (await getStoredAppearance()) ?? undefined,
+      });
       const date = new Date().toISOString().slice(0, 10);
       const saved = await exportBackupFile(
         `mi-musica-copia-${date}.json`,
@@ -109,19 +166,80 @@ export function useTrackFiles({
         setErrorMessage('Ese archivo no es una copia de Mi Música.');
         return;
       }
-      const restored = matchBackup(backup, tracks);
-      for (const trackId of restored.favoriteIds) {
-        await setTrackFavorite(trackId, true);
+      const restored = matchBackup(backup, backupTracks);
+      Alert.alert(
+        'Vista previa de la copia',
+        `Favoritas: ${restored.favoriteIds.length} · Listas: ${
+          restored.playlists.length
+        } · Letras: ${restored.lyrics.length} · Escuchas: ${
+          restored.history.length
+        }. Se conservan los datos existentes. Los ajustes y las correcciones nuevos se aplican al volver a abrir la aplicación. ${
+          restored.missingCount
+            ? `Sin coincidencia: ${restored.missingCount}.`
+            : ''
+        }`,
+        [
+          { text: 'Cancelar', style: 'cancel' },
+          {
+            text: 'Añadir copia',
+            onPress: () => {
+              void applyBackup(backup, restored);
+            },
+          },
+        ],
+      );
+    } catch (error) {
+      setErrorMessage(
+        describeFailure(
+          error,
+          'No se pudo restaurar la copia',
+          'No se pudo restaurar la copia de seguridad.',
+        ),
+      );
+    }
+  }
+  async function applyBackup(
+    backup: NonNullable<ReturnType<typeof readBackup>>,
+    restored: ReturnType<typeof matchBackup>,
+  ) {
+    try {
+      await restoreLibrary({
+        favoriteIds: restored.favoriteIds,
+        playlists: restored.playlists,
+        history: restored.history,
+      });
+      const currentCorrections = await getStoredPreference('trackEdits');
+      const packedCorrections = backup.preferences?.corrections;
+      const merged = mergeCorrections(
+        backupTracks,
+        typeof packedCorrections === 'string' ? packedCorrections : undefined,
+        currentCorrections,
+      );
+      if (merged) await storePreference('trackEdits', merged);
+      for (const key of ['hideShortAudio', 'excludedFolders']) {
+        const value = backup.preferences?.[key];
+        if (
+          typeof value === 'string' &&
+          (await getStoredPreference(key)) === null
+        )
+          await storePreference(key, value);
       }
-      const current = await getPlaylists();
-      for (const saved of restored.playlists) {
-        const existing = current.find(
-          item => item.name.toLowerCase() === saved.name.toLowerCase(),
-        );
-        const playlist = existing ?? (await createPlaylist(saved.name));
-        await setPlaylistTracks(playlist.id, [
-          ...new Set([...playlist.trackIds, ...saved.trackIds]),
-        ]);
+      for (const theme of appThemes) {
+        const key = `playerPreferences:${theme.id}`;
+        const value = backup.preferences?.[key];
+        if (
+          typeof value === 'string' &&
+          (await getStoredPreference(key)) === null
+        )
+          await storePreference(key, value);
+      }
+      if (backup.appearance && (await getStoredAppearance()) === null) {
+        const { theme, palette } = resolveAppearance(backup.appearance);
+        await storeAppearance({ themeId: theme.id, paletteId: palette.id });
+      }
+      for (const lyric of restored.lyrics) {
+        if ((await getStoredLyrics(lyric.trackId)) === null)
+          await storeLyrics(lyric.trackId, lyric.contents);
       }
       setFavoriteIds(ids => new Set([...ids, ...restored.favoriteIds]));
       setPlaylists(await getPlaylists());

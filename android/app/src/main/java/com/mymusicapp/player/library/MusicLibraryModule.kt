@@ -54,6 +54,9 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.util.UUID
 import org.json.JSONObject
+import com.mymusicapp.player.data.PendingFavorite
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -94,6 +97,16 @@ class MusicLibraryModule(
       }
       if (requestCode == BULK_DELETE_REQUEST_CODE) {
         finishBulkDeletion(resultCode)
+        return
+      }
+      if (requestCode == MP3_EXPORT_REQUEST_CODE) {
+        finishMp3Export(resultCode, data?.data)
+        return
+      }
+      if (requestCode == MP3_COVER_PICK_REQUEST_CODE) {
+        val uri = if (resultCode == Activity.RESULT_OK) data?.data else null
+        if (uri != null) try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+        pendingCoverPick?.also { pendingCoverPick = null }?.resolve(uri?.toString())
         return
       }
       if (requestCode != DELETE_REQUEST_CODE) {
@@ -140,6 +153,10 @@ class MusicLibraryModule(
   private var pendingDocument: PendingDocument? = null
   @Volatile
   private var pendingBulkDeletion: PendingBulkDeletion? = null
+  @Volatile
+  private var pendingMp3Export: PendingMp3Export? = null
+  @Volatile
+  private var pendingCoverPick: Promise? = null
 
   init {
     val preferences = context.getSharedPreferences("music_library", Context.MODE_PRIVATE)
@@ -322,6 +339,67 @@ class MusicLibraryModule(
     super.invalidate()
   }
 
+  private val restoreLock = Mutex()
+
+  // Room commits the lists and the intent to merge favorites together.
+  // A crash before cleanup is safe: set union is idempotent.
+  private suspend fun finishRestore() {
+    val dao = playlistDatabase.playlistDao()
+    val pending = dao.pendingFavorites()
+    if (pending.isEmpty()) return
+    val prefs = context.getSharedPreferences("music_library", Context.MODE_PRIVATE)
+    check(prefs.edit().putStringSet("favorite_track_ids", favoriteIds() + pending).commit()) {
+      "No se pudieron guardar las favoritas. Se volverá a intentar al abrir la biblioteca."
+    }
+    dao.clearPendingFavorites()
+  }
+
+  @ReactMethod
+  fun restoreLibrary(data: String, promise: Promise) {
+    runPlaylistOperation(promise, "E_RESTORE", "No se pudo restaurar la copia.") {
+      val backup = JSONObject(data)
+      val favorites = backup.getJSONArray("favoriteIds")
+      val lists = backup.getJSONArray("playlists")
+      val history = backup.optJSONArray("history") ?: org.json.JSONArray()
+      require(favorites.length() <= 100000 && lists.length() <= 10000 && history.length() <= 500) { "La copia contiene demasiados datos." }
+      val names = checkedNames((0 until lists.length()).map { lists.getJSONObject(it).getString("name") })
+      val dao = playlistDatabase.playlistDao()
+      restoreLock.withLock {
+        finishRestore()
+        playlistDatabase.withTransaction {
+          dao.stageFavorites((0 until favorites.length()).map { PendingFavorite(favorites.getString(it)) })
+          if (names.isEmpty() && history.length() == 0) return@withTransaction
+          val existing = dao.getPlaylists().associateByTo(
+            java.util.TreeMap<String, PlaylistEntity>(String.CASE_INSENSITIVE_ORDER),
+          ) { it.name }
+          val tracks = dao.getPlaylistTracks().groupBy { it.playlistId }
+          names.forEachIndexed { i, name ->
+            val playlist = existing[name] ?: PlaylistEntity(
+              UUID.randomUUID().toString(), name, System.currentTimeMillis(),
+            ).also { dao.insertPlaylist(it) }
+            val ids = lists.getJSONObject(i).getJSONArray("trackIds")
+            val additions = missingTracks(
+              playlist.id, tracks[playlist.id].orEmpty(), (0 until ids.length()).map(ids::getString),
+            )
+            if (additions.isNotEmpty()) dao.insertPlaylistTracks(additions)
+          }
+          for (i in 0 until history.length()) {
+            val entry = history.getJSONObject(i)
+            val trackId = entry.getString("trackId")
+            val playedAt = entry.getLong("playedAt")
+            val listenedMs = if (entry.isNull("listenedMs")) null else entry.getLong("listenedMs")
+            require(trackId.isNotBlank() && playedAt > 0 && (listenedMs == null || listenedMs >= 0)) { "El historial de la copia no es válido." }
+            if (!dao.hasPlaybackHistory(trackId, playedAt)) {
+              dao.insertPlaybackHistory(PlaybackHistoryEntity(trackId = trackId, playedAt = playedAt, listenedMs = listenedMs))
+            }
+          }
+        }
+        finishRestore()
+      }
+      null
+    }
+  }
+
   @ReactMethod
   fun getPlaylists(promise: Promise) {
     runPlaylistOperation(promise, "E_PLAYLISTS_READ", "No se pudieron leer las listas.") {
@@ -502,11 +580,36 @@ class MusicLibraryModule(
 
     runPlaylistOperation(promise, "E_HISTORY_WRITE", "No se pudo guardar el historial.") {
       val dao = playlistDatabase.playlistDao()
-      dao.insertPlaybackHistory(
-        PlaybackHistoryEntity(trackId = trackId, playedAt = System.currentTimeMillis()),
-      )
-      dao.prunePlaybackHistory()
+      playlistDatabase.withTransaction {
+        val id = dao.insertPlaybackHistory(
+          PlaybackHistoryEntity(trackId = trackId, playedAt = System.currentTimeMillis(), listenedMs = 0),
+        )
+        dao.prunePlaybackHistory()
+        id.toDouble()
+      }
+    }
+  }
+
+  @ReactMethod
+  fun updateListeningTime(id: Double, ms: Double, promise: Promise) {
+    runPlaylistOperation(promise, "E_HISTORY_WRITE", "No se pudo guardar el tiempo de escucha.") {
+      playlistDatabase.playlistDao().updateListeningTime(id.toLong(), ms.toLong())
       null
+    }
+  }
+
+  @ReactMethod
+  fun getListeningHistory(promise: Promise) {
+    runPlaylistOperation(promise, "E_HISTORY_READ", "No se pudo leer el historial.") {
+      Arguments.createArray().apply {
+        playlistDatabase.playlistDao().getListeningHistory().forEach { entry ->
+          pushMap(Arguments.createMap().apply {
+            putString("trackId", entry.trackId)
+            putDouble("playedAt", entry.playedAt.toDouble())
+            entry.listenedMs?.let { putDouble("listenedMs", it.toDouble()) }
+          })
+        }
+      }
     }
   }
 
@@ -543,6 +646,7 @@ class MusicLibraryModule(
     context.getSharedPreferences("music_library", Context.MODE_PRIVATE)
       .edit()
       .putString("playback_session", session)
+      .putString("session_generation", UUID.randomUUID().toString())
       .apply()
     promise.resolve(null)
   }
@@ -677,6 +781,79 @@ class MusicLibraryModule(
     )
   }
 
+  /** Exports a new MP3 document with corrected ID3 tags; the MediaStore source is read-only. */
+  @ReactMethod
+  fun exportMp3Copy(trackId: String, metadata: String, coverUri: String?, promise: Promise) {
+    val id = trackId.toLongOrNull()
+    if (id == null) { promise.reject("E_MP3_EXPORT", "La canción no tiene un identificador válido."); return }
+    val parsed = try { JSONObject(metadata) } catch (error: Exception) {
+      promise.reject("E_MP3_EXPORT", "Los datos de la canción no son válidos.", error); return
+    }
+    if (parsed.optString("title").isBlank()) { promise.reject("E_MP3_EXPORT", "El título no puede estar vacío."); return }
+    val sourceUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+    val mime = context.contentResolver.getType(sourceUri)
+    if (mime != "audio/mpeg" && mime != "audio/mp3") { promise.reject("E_MP3_FORMAT", "Solo se pueden exportar archivos MP3."); return }
+    val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+      addCategory(Intent.CATEGORY_OPENABLE)
+      type = "audio/mpeg"
+      putExtra(Intent.EXTRA_TITLE, parsed.optString("title").replace(Regex("[\\\\/:*?\"<>|]"), "_") + ".mp3")
+    }
+    if (pendingMp3Export != null || pendingDocument != null || pendingBackup != null) {
+      promise.reject("E_MP3_EXPORT", "Ya hay una operación con archivos en curso."); return
+    }
+    pendingMp3Export = PendingMp3Export(promise, id, parsed, coverUri)
+    context.runOnUiQueueThread {
+      try {
+        val activity = context.currentActivity ?: throw IllegalStateException("No hay una pantalla activa para elegir el archivo.")
+        activity.startActivityForResult(intent, MP3_EXPORT_REQUEST_CODE)
+      } catch (error: Exception) {
+        pendingMp3Export = null
+        promise.reject("E_MP3_EXPORT", "No se pudo abrir el selector de archivos.", error)
+      }
+    }
+  }
+
+  private fun finishMp3Export(resultCode: Int, outputUri: Uri?) {
+    val pending = pendingMp3Export ?: return
+    pendingMp3Export = null
+    if (resultCode != Activity.RESULT_OK || outputUri == null) { pending.promise.resolve(false); return }
+    playlistScope.launch {
+      try {
+        val source = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, pending.mediaId)
+        require(outputUri != source && outputUri.toString() != pending.coverUri) {
+          "Elige un archivo nuevo para la copia."
+        }
+        val output = context.contentResolver.openOutputStream(outputUri, "w")
+          ?: throw IOException("Android no pudo crear el archivo.")
+        output.use { Mp3CopyExporter.write(context.contentResolver, source, pending.coverUri, pending.metadata, it) }
+        pending.promise.resolve(true)
+      } catch (error: Exception) {
+        pending.promise.reject("E_MP3_EXPORT", "No se pudo exportar la copia MP3.", error)
+      }
+    }
+  }
+
+  private class PendingMp3Export(val promise: Promise, val mediaId: Long, val metadata: JSONObject, val coverUri: String?)
+
+  @ReactMethod
+  fun pickMp3Cover(promise: Promise) {
+    if (pendingCoverPick != null) { promise.reject("E_MP3_COVER", "Ya hay un selector de portada abierto."); return }
+    pendingCoverPick = promise
+    context.runOnUiQueueThread {
+      try {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+          addCategory(Intent.CATEGORY_OPENABLE)
+          type = "image/*"
+        }
+        val activity = context.currentActivity ?: throw IllegalStateException("No hay una pantalla activa para elegir la portada.")
+        activity.startActivityForResult(intent, MP3_COVER_PICK_REQUEST_CODE)
+      } catch (error: Exception) {
+        pendingCoverPick = null
+        promise.reject("E_MP3_COVER", "No se pudo abrir el selector de imágenes.", error)
+      }
+    }
+  }
+
   @ReactMethod
   fun importPlaylistFile(promise: Promise) {
     val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -797,11 +974,34 @@ class MusicLibraryModule(
   }
 
   @ReactMethod
+  fun storeProgress(index: Int, position: Double, promise: Promise) {
+    // Keep frequent checkpoints out of the XML containing the entire queue.
+    val generation = context.getSharedPreferences("music_library", Context.MODE_PRIVATE)
+      .getString("session_generation", null)
+    context.getSharedPreferences("playback_progress", Context.MODE_PRIVATE)
+      .edit().putString("generation", generation)
+      .putInt("index", index).putLong("position", position.toBits()).apply()
+    promise.resolve(null)
+  }
+
+  @ReactMethod
   fun getSession(promise: Promise) {
-    promise.resolve(
-      context.getSharedPreferences("music_library", Context.MODE_PRIVATE)
-        .getString("playback_session", null),
-    )
+    val prefs = context.getSharedPreferences("music_library", Context.MODE_PRIVATE)
+    val raw = prefs.getString("playback_session", null)
+    val progress = context.getSharedPreferences("playback_progress", Context.MODE_PRIVATE)
+    val generation = prefs.getString("session_generation", null)
+    if (raw.isNullOrEmpty() || generation == null || generation != progress.getString("generation", null)) {
+      promise.resolve(raw)
+      return
+    }
+    val merged = runCatching {
+      val session = JSONObject(raw)
+      if (session.getInt("index") == progress.getInt("index", -1)) {
+        session.put("position", Double.fromBits(progress.getLong("position", 0L)))
+      }
+      session.toString()
+    }.getOrDefault(raw)
+    promise.resolve(merged)
   }
 
   @ReactMethod
@@ -1085,16 +1285,11 @@ class MusicLibraryModule(
 
   @ReactMethod
   fun getFavoriteTrackIds(promise: Promise) {
-    try {
-      val favorites = context
-        .getSharedPreferences("music_library", Context.MODE_PRIVATE)
-        .getStringSet("favorite_track_ids", emptySet())
-        .orEmpty()
-      val result = Arguments.createArray()
-      favorites.sorted().forEach(result::pushString)
-      promise.resolve(result)
-    } catch (error: RuntimeException) {
-      promise.reject("E_FAVORITES_READ", "No se pudieron leer tus canciones favoritas.", error)
+    runPlaylistOperation(promise, "E_FAVORITES_READ", "No se pudieron leer tus canciones favoritas.") {
+      restoreLock.withLock {
+        finishRestore()
+        Arguments.createArray().apply { favoriteIds().sorted().forEach(::pushString) }
+      }
     }
   }
 
@@ -1315,6 +1510,7 @@ class MusicLibraryModule(
       MediaStore.Audio.Media.DATE_MODIFIED,
       MediaStore.Audio.Media.SIZE,
       MediaStore.Audio.Media.DATA,
+      MediaStore.Audio.Media.TRACK,
       folderColumn(),
     ).distinct().toTypedArray()
     val dao = playlistDatabase.playlistDao()
@@ -1351,6 +1547,7 @@ class MusicLibraryModule(
       val dateModifiedColumn = it.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
       val sizeColumn = it.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
       val filePathColumn = it.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
+      val trackColumn = it.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
       val folderIndex = it.getColumnIndexOrThrow(folderColumn())
 
       while (it.moveToNext()) {
@@ -1404,6 +1601,9 @@ class MusicLibraryModule(
           ?: "Álbum desconocido"
         val genre = metadata.genre
         val year = metadata.year
+        val encodedTrack = it.getInt(trackColumn).takeIf { value -> value > 0 }
+        val trackNumber = encodedTrack?.let { value -> value % 1000 }.takeIf { value -> value != 0 }
+        val discNumber = encodedTrack?.div(1000)?.takeIf { value -> value > 0 }
 
         val track = Arguments.createMap().apply {
           putString("id", trackId)
@@ -1415,6 +1615,8 @@ class MusicLibraryModule(
           putString("albumId", albumId.toString())
           if (genre != null) putString("genre", genre) else putNull("genre")
           if (year != null) putInt("year", year) else putNull("year")
+          if (trackNumber != null) putInt("trackNumber", trackNumber) else putNull("trackNumber")
+          if (discNumber != null) putInt("discNumber", discNumber) else putNull("discNumber")
           putDouble("duration", it.getLong(durationColumn).toDouble() / 1000.0)
           putDouble("dateAdded", it.getLong(dateAddedColumn).toDouble())
           putString("folder", folderPath(it.getString(folderIndex)))
@@ -1576,7 +1778,13 @@ class MusicLibraryModule(
   private fun artworkFile(albumId: Long) = File(artworkDirectory(), "$albumId.jpg")
 
   private fun saveArtwork(albumId: Long, bytes: ByteArray): String? {
-    val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    val longest = maxOf(options.outWidth, options.outHeight)
+    if (longest <= 0) return null
+    options.inJustDecodeBounds = false
+    options.inSampleSize = Integer.highestOneBit((longest / 512).coerceAtLeast(1))
+    val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
     val longestSide = maxOf(bitmap.width, bitmap.height)
     val scaled = if (longestSide > 512) {
       val scale = 512f / longestSide
@@ -1629,6 +1837,8 @@ class MusicLibraryModule(
     const val PLAYLIST_IMPORT_REQUEST_CODE = 7416
     const val LYRICS_IMPORT_REQUEST_CODE = 7417
     const val BULK_DELETE_REQUEST_CODE = 7418
+    const val MP3_EXPORT_REQUEST_CODE = 7419
+    const val MP3_COVER_PICK_REQUEST_CODE = 7420
     const val MAX_PLAYLIST_FILE_BYTES = 10 * 1024 * 1024
     const val MAX_BACKUP_FILE_BYTES = 10 * 1024 * 1024
     const val MAX_LYRICS_FILE_BYTES = 1024 * 1024

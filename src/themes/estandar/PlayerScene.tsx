@@ -23,6 +23,7 @@ import Svg, {
   Rect,
   Stop,
 } from 'react-native-svg';
+import { usePlayerAppearance } from '../../player/appearance/playerAppearance';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { motionDuration, motionEasing } from '../../theme/motion';
 import type { Palette, PlayerSceneId } from '../../theme/types';
@@ -41,6 +42,8 @@ function useLoop(
   duration: number,
   { reverse = false, delay = 0 }: { reverse?: boolean; delay?: number } = {},
 ) {
+  const durationScale =
+    usePlayerAppearance()?.animationIntensity === 'reduced' ? 2 : 1;
   const value = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -49,7 +52,7 @@ function useLoop(
     }
     const forward = Animated.timing(value, {
       toValue: 1,
-      duration,
+      duration: duration * durationScale,
       easing: reverse ? motionEasing.loop : Easing.linear,
       isInteraction: false,
       useNativeDriver: true,
@@ -59,7 +62,7 @@ function useLoop(
           forward,
           Animated.timing(value, {
             toValue: 0,
-            duration,
+            duration: duration * durationScale,
             easing: motionEasing.loop,
             isInteraction: false,
             useNativeDriver: true,
@@ -72,14 +75,14 @@ function useLoop(
       clearTimeout(start);
       loop.stop();
     };
-  }, [active, delay, duration, reverse, value]);
+  }, [active, delay, duration, durationScale, reverse, value]);
 
   return value;
 }
 
 function Glow({ color, id }: { color: string; id: string }) {
   return (
-    <Svg height="100%" width="100%">
+    <Svg height="50%" width="50%" style={styles.glow}>
       <Defs>
         <RadialGradient id={id} cx="50%" cy="50%" r="50%">
           <Stop offset="0" stopColor={color} stopOpacity={1} />
@@ -114,7 +117,6 @@ function AuroraLight({
 
   return (
     <Animated.View
-      renderToHardwareTextureAndroid={active}
       style={[
         styles.absolute,
         {
@@ -369,7 +371,6 @@ function SunsetScene({ colors, background, active }: SceneProps) {
         <Rect fill="url(#sky)" height="100%" width="100%" />
       </Svg>
       <Animated.View
-        renderToHardwareTextureAndroid={active}
         style={[
           styles.sun,
           {
@@ -477,6 +478,7 @@ export const PlayerScene = memo(function PlayerSceneContent({
 });
 
 const styles = StyleSheet.create({
+  glow: { left: '25%', top: '25%', transform: [{ scale: 2 }] },
   absolute: { position: 'absolute' },
   bottomFade: {
     bottom: 0,

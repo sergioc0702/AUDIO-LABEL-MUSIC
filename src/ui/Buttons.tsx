@@ -14,13 +14,11 @@ export function IconButton({
   children: ReactNode;
   label: string;
 }) {
-  const { colors } = useColors();
   const styles = useStyles();
   return (
     <Tap
       accessibilityRole="button"
       accessibilityLabel={label}
-      android_ripple={{ color: colors.ripple, borderless: true, radius: 24 }}
       style={[styles.icon, style]}
       {...props}
     >

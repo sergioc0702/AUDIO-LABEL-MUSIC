@@ -1,3 +1,4 @@
+import { useForeground } from '../../hooks/useForeground';
 import { useEffect, useState } from 'react';
 import {
   getSleepTimer,
@@ -6,12 +7,13 @@ import {
 } from '../../services/playback/sleepTimer';
 
 export function useSleepTimer() {
+  const foreground = useForeground();
   const [timer, setTimer] = useState<SleepTimerState>(getSleepTimer);
   const [secondsLeft, setSecondsLeft] = useState(0);
 
   useEffect(() => subscribeSleepTimer(setTimer), []);
   useEffect(() => {
-    if (timer.mode !== 'time') {
+    if (!foreground || timer.mode !== 'time') {
       return;
     }
     const update = () =>
@@ -21,7 +23,7 @@ export function useSleepTimer() {
     update();
     const interval = setInterval(update, 1000);
     return () => clearInterval(interval);
-  }, [timer]);
+  }, [foreground, timer]);
 
   return { timer, secondsLeft };
 }

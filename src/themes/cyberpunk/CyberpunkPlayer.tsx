@@ -1,6 +1,6 @@
+import { PlayerBackdrop, PlayerArtwork } from '../../player/appearance/PlayerBackdrop';
 import { useMemo, useState, type ReactNode } from 'react';
 import {
-  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -360,7 +360,7 @@ function Billboard({
           ]}
         >
           {uri ? (
-            <Image
+            <PlayerArtwork
               fadeDuration={0}
               resizeMethod="resize"
               source={{ uri }}
@@ -671,8 +671,7 @@ function Speedometer({ kit, width }: { kit: PlayerKit; width: number }) {
       </View>
       <View pointerEvents="none" style={[styles.speedText, { top: cy - 27 }]}>
         <Text style={[styles.clockSub, { color: s.sub }]}>
-          / {formatTime(kit.duration)} · SINCRONÍA{' '}
-          {Math.round(kit.progress * 100)}%
+          / {formatTime(kit.duration)}
         </Text>
       </View>
     </SeekArea>
@@ -855,7 +854,7 @@ export function CyberpunkPlayer({
   const H = height - insets.top - insets.bottom;
   const y = (v: number) => (v / 820) * H;
   const roadH = y(600);
-  const board = 168;
+  const board = Math.min(192, width * 0.54);
   const boardTop = y(150);
   const gauge = Math.min(236, width - 124);
   const position = Math.max(1, kit.queueIndex + 1);
@@ -870,6 +869,7 @@ export function CyberpunkPlayer({
     <View
       style={[styles.player, { backgroundColor: s.bg, paddingTop: insets.top }]}
     >
+      <PlayerBackdrop />
       <View
         onLayout={clock.onLayout}
         style={[styles.scene, { top: insets.top, height: roadH }]}

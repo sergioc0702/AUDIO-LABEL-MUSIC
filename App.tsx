@@ -1,36 +1,43 @@
+import { useState } from 'react';
 import { StatusBar, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import {
   SafeAreaProvider,
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
+import { UpdatesProvider } from './src/features/updates/UpdatesContext';
+import { UpdateBanner } from './src/features/updates/UpdateSettings';
+import { PlayerPreferencesProvider } from './src/features/playerPreferences/PlayerPreferencesContext';
 import { TabBar } from './src/navigation/TabBar';
-import { MiniPlayer } from './src/player/MiniPlayer';
-import { PlaybackProgressProvider } from './src/player/PlaybackProgress';
-import { PlaybackWindow } from './src/player/PlaybackWindow';
+import { MiniPlayer } from './src/player/window/MiniPlayer';
+import { PlaybackProgressProvider } from './src/player/controls/PlaybackProgress';
+import { PlaybackWindow } from './src/player/window/PlaybackWindow';
 import { PaletteSheet, ThemeSheet } from './src/player/sheets';
 import {
   AddToPlaylistSheet,
   PlaylistDialogs,
   PlaylistTrackPicker,
-} from './src/player/PlaylistDialogs';
-import { TrackMenu } from './src/player/TrackMenu';
-import { CollectionScreen } from './src/screens/CollectionScreen';
-import { HomeScreen } from './src/screens/HomeScreen';
-import { SelectionBar } from './src/screens/SelectionBar';
+} from './src/player/dialogs/PlaylistDialogs';
+import { TrackMenu } from './src/player/dialogs/TrackMenu';
+import { CollectionScreen } from './src/screens/library/CollectionScreen';
+import { ListeningScreen } from './src/screens/listening/ListeningScreen';
+import { HomeScreen } from './src/screens/home/HomeScreen';
+import { SelectionBar } from './src/screens/library/SelectionBar';
 import {
   CrossfadeSheet,
   EditTrackDialog,
   FoldersSheet,
-} from './src/screens/SettingsSheets';
-import { LibraryScreen } from './src/screens/LibraryScreen';
-import { SearchScreen } from './src/screens/SearchScreen';
-import { SettingsScreen } from './src/screens/SettingsScreen';
+} from './src/screens/settings/SettingsSheets';
+import { LibraryScreen } from './src/screens/library/LibraryScreen';
+import { SearchScreen } from './src/screens/search/SearchScreen';
+import { SettingsScreen } from './src/screens/settings/SettingsScreen';
 import { AppProvider, useApp, type Tab } from './src/state/AppContext';
 import { createStyles, useColors } from './src/theme/theme';
 import { Snackbar } from './src/ui/Snackbar';
 
 function Screens() {
+  // Keep the query while a collection replaces the search tab's content.
+  const [searchQuery, setSearchQuery] = useState('');
   const styles = useStyles();
   const { nav } = useApp();
   return (
@@ -39,10 +46,12 @@ function Screens() {
         <CollectionScreen collection={nav.route.ref} />
       ) : nav.route?.name === 'settings' ? (
         <SettingsScreen />
+      ) : nav.route?.name === 'stats' || nav.route?.name === 'smart' ? (
+        <ListeningScreen stats={nav.route.name === 'stats'} />
       ) : nav.tab === 'home' ? (
         <HomeScreen />
       ) : nav.tab === 'search' ? (
-        <SearchScreen />
+        <SearchScreen query={searchQuery} setQuery={setSearchQuery} />
       ) : (
         <LibraryScreen />
       )}
@@ -62,6 +71,7 @@ function AppContent() {
       <Screens />
       <View style={[styles.statusBar, { height: insets.top }]} />
       <SelectionBar />
+      <UpdateBanner />
       <MiniPlayer />
       <TabBar />
       <Snackbar
@@ -91,9 +101,13 @@ export default function App({
     <GestureHandlerRootView>
       <SafeAreaProvider>
         <AppProvider initialTab={initialScreen}>
-          <PlaybackProgressProvider>
-            <AppContent />
-          </PlaybackProgressProvider>
+          <PlayerPreferencesProvider>
+            <PlaybackProgressProvider>
+              <UpdatesProvider>
+                <AppContent />
+              </UpdatesProvider>
+            </PlaybackProgressProvider>
+          </PlayerPreferencesProvider>
         </AppProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

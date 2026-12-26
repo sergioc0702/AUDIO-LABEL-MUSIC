@@ -4,8 +4,8 @@ import { spacing } from '../../theme/theme';
 import { Button } from '../../ui/Buttons';
 import { Snackbar } from '../../ui/Snackbar';
 import { formatTrackCount } from '../../utils/formatTrackCount';
-import { PlaybackPanel } from '../PlaybackPanel';
-import { PlaybackQueue } from '../PlaybackQueue';
+import { PlaybackPanel } from '../window/PlaybackPanel';
+import { PlaybackQueue } from '../controls/PlaybackQueue';
 
 import { useStyles } from './sheetStyles';
 
@@ -28,7 +28,9 @@ export function QueueSheet() {
   return (
     <PlaybackPanel
       scroll={false}
-      subtitle={`${formatTrackCount(playbackQueue.length)} en la cola`}
+      subtitle={`${formatTrackCount(playbackQueue.length)} · ${
+        music.playbackSourceLabel
+      }`}
       title="A continuación"
     >
       <View
@@ -53,6 +55,15 @@ export function QueueSheet() {
           variant="tonal"
         />
       </View>
+      {music.canRecoverQueue && (
+        <Button
+          label="Recuperar cola anterior"
+          accessibilityLabel="Recuperar cola anterior"
+          disabled={queueUpdating}
+          onPress={music.recoverPreviousQueue}
+          variant="tonal"
+        />
+      )}
       <PlaybackQueue
         tracks={playbackQueue}
         currentId={currentTrack?.id}

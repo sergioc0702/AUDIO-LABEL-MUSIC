@@ -1,3 +1,5 @@
+import { useForeground } from '../hooks/useForeground';
+import { useApp } from '../state/AppContext';
 import { memo, useEffect, useRef, type ReactNode } from 'react';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { Animated, Text, View } from 'react-native';
@@ -19,7 +21,10 @@ const restingBars = [0.45, 0.9, 0.6];
 
 function NowPlayingBars({ isPlaying }: { isPlaying: boolean }) {
   const styles = useStyles();
-  const reducedMotion = useReducedMotion();
+  const { music } = useApp();
+  const foreground = useForeground();
+  const reducedMotion =
+    useReducedMotion() || !foreground || music.playerExpanded;
   const bars = useRef([
     new Animated.Value(0.45),
     new Animated.Value(0.9),

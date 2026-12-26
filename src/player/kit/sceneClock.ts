@@ -1,9 +1,10 @@
+import { useDecorativeFrame } from '../../hooks/useDecorativeFrame';
+import { useSceneFrames } from '../../hooks/useSceneFrames';
 // The UI-thread clock that drives themed animations (useSceneClock), plus the
 // animated SVG shapes and small worklet helpers the scenes share.
 import { useEffect, useRef } from 'react';
 import type { LayoutChangeEvent } from 'react-native';
 import Animated, {
-  useFrameCallback,
   useSharedValue,
   type SharedValue,
 } from 'react-native-reanimated';
@@ -77,8 +78,8 @@ export function useSceneClock(
   }, [kit.isPlaying, play, playing, reduced]);
   useEffect(() => {
     target.value = kit.progress;
-    if (reduced) progress.value = kit.progress;
-  }, [kit.progress, progress, reduced, target]);
+    if (reduced || !kit.isPlaying) progress.value = kit.progress;
+  }, [kit.isPlaying, kit.progress, progress, reduced, target]);
   useEffect(() => {
     rate.value = kit.rate || 1;
   }, [kit.rate, rate]);
@@ -87,14 +88,14 @@ export function useSceneClock(
   useEffect(() => {
     const id = kit.track?.id;
     if (id && last.current && id !== last.current) {
-      change.value = reduced ? 0 : 1;
-      progress.value = 0;
+      change.value = reduced || !kit.lively ? 0 : 1;
+      progress.value = kit.progress;
     }
     last.current = id;
-  }, [change, kit.track?.id, progress, reduced]);
+  }, [change, kit.lively, kit.progress, kit.track?.id, progress, reduced]);
 
-  const frame = useFrameCallback(info => {
-    const dt = Math.min(0.05, (info.timeSincePreviousFrame ?? 16) / 1000);
+  const frame = useDecorativeFrame(dt => {
+    'worklet';
     wall.value += dt;
     play.value += (playing.value - play.value) * Math.min(1, dt * 3);
     const c = change.value;
@@ -106,12 +107,14 @@ export function useSceneClock(
       Math.abs(gap) > 0.08
         ? target.value
         : progress.value + gap * Math.min(1, dt * 4);
-  }, false);
+  });
 
-  const active = kit.visible && !reduced;
-  useEffect(() => {
-    frame.setActive(active);
-  }, [active, frame]);
+  useSceneFrames(
+    frame,
+    kit.visible && !reduced,
+    kit.isPlaying,
+    Math.max(1800, changeSeconds * 1000),
+  );
 
   return {
     wall,

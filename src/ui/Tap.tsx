@@ -1,10 +1,10 @@
 import { useRef, type ComponentProps } from 'react';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { motionDuration, motionEasing } from '../theme/motion';
-import { useColors } from '../theme/theme';
 import {
   Animated,
   Pressable,
+  StyleSheet,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
@@ -16,14 +16,26 @@ type TapProps = Omit<ComponentProps<typeof Pressable>, 'style'> & {
   style?: StyleProp<ViewStyle>;
 };
 
-/** Native ripple is the default feedback. Prominent controls can opt into scale. */
+// Android's rectangular ripple can extend beyond a circular or illustrated
+// control. Fade the actual content instead, without clipping its shadows.
+const feedback = StyleSheet.create({ pressed: { opacity: 0.75 } });
+
+function StaticTap({ style, ...props }: TapProps) {
+  return (
+    <Pressable
+      {...props}
+      style={({ pressed }) =>
+        pressed && !props.android_ripple ? [style, feedback.pressed] : style
+      }
+    />
+  );
+}
+
 export function Tap({ pressedScale = 1, ...props }: TapProps) {
-  const { colors } = useColors();
-  const rippleProps = { android_ripple: { color: colors.ripple }, ...props };
   return pressedScale === 1 ? (
-    <Pressable {...rippleProps} />
+    <StaticTap {...props} />
   ) : (
-    <ScalingTap {...rippleProps} pressedScale={pressedScale} />
+    <ScalingTap {...props} pressedScale={pressedScale} />
   );
 }
 
@@ -48,7 +60,7 @@ function ScalingTap({
 
   if (reducedMotion) {
     return (
-      <Pressable
+      <StaticTap
         {...props}
         onPressIn={onPressIn}
         onPressOut={onPressOut}

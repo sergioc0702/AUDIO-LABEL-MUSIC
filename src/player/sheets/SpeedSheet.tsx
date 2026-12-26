@@ -6,7 +6,7 @@ import { playbackRates } from '../../state/music/useSoundSettings';
 import { useColors } from '../../theme/theme';
 import { Button } from '../../ui/Buttons';
 import { SheetAction } from '../../ui/Sheet';
-import { PlaybackPanel } from '../PlaybackPanel';
+import { PlaybackPanel } from '../window/PlaybackPanel';
 
 import { useStyles } from './sheetStyles';
 

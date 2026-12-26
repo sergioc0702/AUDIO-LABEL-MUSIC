@@ -1,6 +1,6 @@
+import { PlayerBackdrop, PlayerArtwork } from '../../player/appearance/PlayerBackdrop';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -310,7 +310,6 @@ function Sky({
       ].map((neb, i) => (
         <Animated.View
           key={i}
-          renderToHardwareTextureAndroid
           style={[
             styles.nebula,
             { left: neb.left, top: neb.top, width: neb.w, height: neb.h },
@@ -329,11 +328,7 @@ function Sky({
         </Animated.View>
       ))}
       {groups.map((group, g) => (
-        <Animated.View
-          key={g}
-          renderToHardwareTextureAndroid
-          style={[StyleSheet.absoluteFill, twinkle[g]]}
-        >
+        <Animated.View key={g} style={[StyleSheet.absoluteFill, twinkle[g]]}>
           <Svg height={height} width={width}>
             {group.map(star => (
               <Circle
@@ -401,7 +396,7 @@ function CoverCard({
       ]}
     >
       {uri ? (
-        <Image
+        <PlayerArtwork
           fadeDuration={0}
           resizeMethod="resize"
           source={{ uri }}
@@ -523,12 +518,12 @@ function StarString({ kit, width }: { kit: PlayerKit; width: number }) {
           fill="none"
           stroke={s.accent}
           strokeLinecap="round"
-          strokeWidth={1.8}
+          strokeWidth={3}
         />
         {dim ? <Path d={dim} fill={s.line2} /> : null}
         {lit ? <Path d={lit} fill={s.accent} /> : null}
-        <Circle cx={kx} cy={ky} fill={s.accent} opacity={0.3} r={11} />
-        <Circle cx={kx} cy={ky} fill={s.star} r={4.5} />
+        <Circle cx={kx} cy={ky} fill={s.accent} opacity={0.38} r={12} />
+        <Circle cx={kx} cy={ky} fill={s.star} r={5.5} />
       </Svg>
     </SeekArea>
   );
@@ -836,6 +831,7 @@ export function ConstelacionPlayer({
         },
       ]}
     >
+      <PlayerBackdrop />
       <Sky clock={clock} height={height} width={width} />
 
       <DragHeader gesture={headerGesture} style={styles.header}>

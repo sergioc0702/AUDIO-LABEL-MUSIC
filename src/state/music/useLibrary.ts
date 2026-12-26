@@ -70,6 +70,10 @@ export function useLibrary({
   const libraryRefreshPending = useRef(false);
   const hasLibraryPermission = useRef(false);
   const libraryAccessDenied = useRef(false);
+  const backupTracks = useMemo(
+    () => tracks.map(track => originalTracks.current.get(track.id) ?? track),
+    [tracks],
+  );
   const tracksById = useMemo(
     () => new Map(tracks.map(track => [track.id, track])),
     [tracks],
@@ -317,6 +321,7 @@ export function useLibrary({
 
   return {
     tracks,
+    backupTracks,
     setTracks,
     tracksById,
     favoriteIds,

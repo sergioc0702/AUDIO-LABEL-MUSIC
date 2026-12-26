@@ -8,16 +8,12 @@ import { brutalistaTheme } from './brutalista/theme';
 import { terminalTheme } from './terminal/theme';
 import { tornamesaTheme } from './tornamesa/theme';
 import { mixtapeTheme } from './mixtape/theme';
-import { taquillaTheme } from './taquilla/theme';
 import { pixelTheme } from './pixel/theme';
 import { vaporwaveTheme } from './vaporwave/theme';
-import { mangaTheme } from './manga/theme';
 import { naveespacialTheme } from './naveespacial/theme';
 import { constelacionTheme } from './constelacion/theme';
 import { cyberpunkTheme } from './cyberpunk/theme';
 import { terrorTheme } from './terror/theme';
-import { bloquesTheme } from './bloques/theme';
-import { poderTheme } from './poder/theme';
 
 const definitions: ThemeDefinition[] = [
   estandarTheme,
@@ -26,34 +22,35 @@ const definitions: ThemeDefinition[] = [
   terminalTheme,
   tornamesaTheme,
   mixtapeTheme,
-  taquillaTheme,
   pixelTheme,
   vaporwaveTheme,
-  mangaTheme,
   naveespacialTheme,
   constelacionTheme,
   cyberpunkTheme,
   terrorTheme,
-  bloquesTheme,
-  poderTheme,
 ];
 
 /** Fills in what a palette may leave out and attaches the theme design. */
 const toAppTheme = ({
-  design,
+  design: original,
   palettes,
   ...theme
-}: ThemeDefinition): AppTheme => ({
-  ...theme,
-  palettes: palettes.map(palette => ({
-    scene: 'none',
-    sceneColors: [],
-    isLight: false,
-    skin: {},
-    ...palette,
-    design,
-  })),
-});
+}: ThemeDefinition): AppTheme => {
+  // Use one navigation layout across palettes, keeping each player's design.
+  const { home, tabs, mini } = estandarTheme.design;
+  const design = { ...original, home, tabs, mini };
+  return {
+    ...theme,
+    palettes: palettes.map(palette => ({
+      scene: 'none',
+      sceneColors: [],
+      isLight: false,
+      skin: {},
+      ...palette,
+      design,
+    })),
+  };
+};
 
 export const appThemes: AppTheme[] = definitions.map(toAppTheme);
 

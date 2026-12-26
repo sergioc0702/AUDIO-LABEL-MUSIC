@@ -7,8 +7,8 @@ import { useColors } from '../../theme/theme';
 import { Button } from '../../ui/Buttons';
 import { Tap } from '../../ui/Tap';
 import { currentLyricIndex, parseLrc } from '../../domain/lyrics';
-import { PlaybackPanel } from '../PlaybackPanel';
-import { usePlaybackProgress } from '../PlaybackProgress';
+import { PlaybackPanel } from '../window/PlaybackPanel';
+import { usePlaybackProgress } from '../controls/PlaybackProgress';
 
 import { useStyles } from './sheetStyles';
 

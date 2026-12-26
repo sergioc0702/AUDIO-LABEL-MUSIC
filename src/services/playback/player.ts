@@ -108,6 +108,10 @@ export async function replacePlayerQueue(
   await TrackPlayer.play();
 }
 
+export async function addPlayerTracks(tracks: Track[], index: number) {
+  await TrackPlayer.add(tracks.map(toPlayerTrack), index);
+}
+
 export async function addPlayerTrack(
   track: Track,
   index?: number,
@@ -202,6 +206,11 @@ export async function reorderUpcomingTracks(
   // The native player validates this exact snapshot and applies the whole
   // move list in one main-thread call, so playback cannot advance between moves.
   await movePlayerTracks(moves, currentIds, activeId);
+}
+
+export async function removePlayerTracks(indexes: number[]): Promise<void> {
+  if (indexes.length === 1) await TrackPlayer.remove(indexes[0]);
+  else if (indexes.length > 1) await TrackPlayer.remove(indexes);
 }
 
 export async function removePlayerTrack(index: number): Promise<void> {

@@ -1,3 +1,5 @@
+import { PlayerBackdrop } from '../../player/appearance/PlayerBackdrop';
+import { useSceneFrames } from '../../hooks/useSceneFrames';
 import { useEffect, useState, type ComponentType } from 'react';
 import {
   Pressable,
@@ -81,9 +83,7 @@ function Deck({ kit, size }: { kit: PlayerKit; size: number }) {
     speed.value += (target - speed.value) * Math.min(1, dt * 1.6);
     spin.value = (spin.value + speed.value * dt) % 360;
   }, false);
-  useEffect(() => {
-    frame.setActive(kit.visible && !reduced);
-  }, [frame, kit.visible, reduced]);
+  useSceneFrames(frame, kit.visible && !reduced, kit.isPlaying, 2800);
 
   // The arm rests off the record on pause and creeps inward as the song plays.
   const lifted = !kit.isPlaying;
@@ -616,6 +616,7 @@ export function TurntablePlayer({
         { paddingTop: insets.top, paddingBottom: insets.bottom + 12 },
       ]}
     >
+      <PlayerBackdrop />
       <DragHeader gesture={headerGesture} style={styles.top}>
         <Pressable
           accessibilityLabel="Cerrar reproductor"
@@ -726,7 +727,7 @@ export function TurntablePlayer({
         <View style={styles.times}>
           <Text style={styles.time}>{formatTime(kit.position)}</Text>
           <Text style={styles.time}>
-            -{formatTime(Math.max(0, kit.duration - kit.position))}
+            {formatTime(kit.duration || kit.track.duration)}
           </Text>
         </View>
       </View>
@@ -911,11 +912,11 @@ const useStyles = createStyles(colors => {
     artist: { color: colors.textSecondary, fontFamily: medium, fontSize: 15 },
     seek: { height: 40, justifyContent: 'center', marginHorizontal: 8 },
     rail: {
-      height: 6,
-      borderRadius: 3,
+      height: 8,
+      borderRadius: 4,
       backgroundColor: 'rgba(0,0,0,0.35)',
     },
-    railFill: { position: 'absolute', left: 0, height: 6, borderRadius: 3 },
+    railFill: { position: 'absolute', left: 0, height: 8, borderRadius: 4 },
     cap: {
       position: 'absolute',
       marginLeft: -14,
@@ -934,7 +935,7 @@ const useStyles = createStyles(colors => {
     time: {
       color: colors.textSecondary,
       fontFamily: medium,
-      fontSize: 13,
+      fontSize: 16,
       fontVariant: ['tabular-nums'],
     },
     spacer: { flex: 1, minHeight: 0 },

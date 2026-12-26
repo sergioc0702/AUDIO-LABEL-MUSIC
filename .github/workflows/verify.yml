@@ -1,0 +1,29 @@
+name: Verify
+on:
+  push:
+    branches: ['**']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: node --test scripts/version.test.cjs
+      - run: npx tsc --noEmit
+      - run: npx eslint App.tsx src __tests__ --ext .ts,.tsx
+      - run: npm test -- --runInBand --silent
+      - run: sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;27.1.12297006'
+      - run: bash gradlew :kotlin-audio:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug -PreactNativeArchitectures=arm64-v8a
+        working-directory: android

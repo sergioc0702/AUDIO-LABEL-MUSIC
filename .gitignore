@@ -32,6 +32,9 @@ local.properties
 *.hprof
 .cxx/
 *.keystore
+*.jks
+*.p12
+*.pfx
 !debug.keystore
 .kotlin/
 
@@ -74,8 +77,10 @@ yarn-error.log
 !.yarn/sdks
 !.yarn/versions
 
-# Instalable generado por scripts/build-apk.ps1
-/MiMusica.apk
+# Instalables y otros resultados generados
+/artifacts/
+*.apk
+*.aab
 
 # Archivos de trabajo del proceso de diseño
 /.impeccable/mocks/
@@ -83,7 +88,12 @@ yarn-error.log
 /.impeccable/review/
 
 # Notas, prototipos y configuración de herramientas (solo en este PC)
-docs/
+/docs/*
+!/docs/architecture.md
+!/docs/releases.md
+!/docs/release-notes/
+/docs/release-notes/*
+!/docs/release-notes/*.md
 .codex/
 .cursor/
 .gemini/
@@ -92,4 +102,3 @@ docs/
 .claude/
 DESIGN.md
 PRODUCT.md
-MiMusica.apk

@@ -1,5 +1,5 @@
 import TrackPlayer, { Event, State } from 'react-native-track-player';
-import { refreshWidget } from '../../native/musicLibrary';
+import { refreshWidget, storeProgress } from '../../native/musicLibrary';
 import { handlePlaybackFailure, resetPlaybackFailures } from './playbackErrors';
 import {
   jumpSeconds,
@@ -7,7 +7,12 @@ import {
   skipToPreviousPlayerTrack,
 } from './player';
 import { onBackgroundShuffle } from './remoteShuffle';
-import { rememberPosition, resumeIfLong } from './resumePositions';
+import {
+  longAudioSeconds,
+  rememberPosition,
+  resumeIfLong,
+} from './resumePositions';
+import { listeningClock } from './listeningClock';
 import { saveSession } from './session';
 import { checkSleepTimerDeadline, handleTrackFinished } from './sleepTimer';
 
@@ -31,6 +36,9 @@ export default async function PlaybackService() {
     TrackPlayer.seekBy(-jumpSeconds),
   );
   TrackPlayer.addEventListener(Event.PlaybackActiveTrackChanged, event => {
+    listeningClock.select(
+      event.track?.id == null ? undefined : String(event.track.id),
+    );
     if (event.lastTrack) {
       handleTrackFinished(event.lastPosition, event.lastTrack.duration).catch(
         ignoreFailure,
@@ -49,19 +57,23 @@ export default async function PlaybackService() {
     saveSession().catch(ignoreFailure);
   });
   TrackPlayer.addEventListener(Event.PlaybackProgressUpdated, event => {
+    listeningClock.flush(false);
     checkSleepTimerDeadline().catch(ignoreFailure);
     // The widget's progress bar moves with these updates, every few seconds.
     refreshWidget();
-    TrackPlayer.getActiveTrack()
-      .then(track =>
-        track
-          ? rememberPosition(String(track.id), event.position, track.duration)
-          : undefined,
-      )
-      .catch(ignoreFailure);
-    saveSession().catch(ignoreFailure);
+    if (!event.duration || event.duration >= longAudioSeconds) {
+      TrackPlayer.getActiveTrack()
+        .then(track =>
+          track
+            ? rememberPosition(String(track.id), event.position, track.duration)
+            : undefined,
+        )
+        .catch(ignoreFailure);
+    }
+    storeProgress(event.track, event.position).catch(ignoreFailure);
   });
   TrackPlayer.addEventListener(Event.PlaybackState, event => {
+    listeningClock.setPlaying(event.state === State.Playing);
     if (event.state === State.Paused) {
       saveSession().catch(ignoreFailure);
     }

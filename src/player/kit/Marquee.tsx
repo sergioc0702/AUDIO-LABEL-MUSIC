@@ -8,10 +8,7 @@ import {
   type StyleProp,
   type TextStyle,
 } from 'react-native';
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-} from 'react-native-reanimated';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import type { SceneClock } from './sceneClock';
 
 /**
@@ -35,13 +32,12 @@ export function Marquee({
 }) {
   const [box, setBox] = useState(0);
   const [natural, setNatural] = useState(0);
-  const span = useSharedValue(0);
-  span.value = natural + gap;
+  const span = natural + gap;
   const fits = natural === 0 || box === 0 || natural <= box;
   const roll = useAnimatedStyle(() => {
-    if (span.value <= gap) return { transform: [{ translateX: 0 }] };
+    if (fits) return { transform: [{ translateX: 0 }] };
     return {
-      transform: [{ translateX: -((clock.wall.value * 26) % span.value) }],
+      transform: [{ translateX: -((clock.wall.value * 26) % span) }],
     };
   });
   return (

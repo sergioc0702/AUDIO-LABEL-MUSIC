@@ -17,10 +17,14 @@ type MusicLibraryModule = {
   renamePlaylist(playlistId: string, name: string): Promise<void>;
   deletePlaylist(playlistId: string): Promise<void>;
   setPlaylistTracks(playlistId: string, trackIds: string[]): Promise<void>;
-  recordPlaybackHistory(trackId: string): Promise<void>;
+  recordPlaybackHistory(trackId: string): Promise<number>;
+  getListeningHistory(): Promise<(RecentPlayback & { listenedMs?: number })[]>;
+  updateListeningTime(id: number, ms: number): Promise<void>;
   getRecentPlayback(): Promise<RecentPlayback[]>;
   getTopPlayed(): Promise<TopPlayed[]>;
   clearPlaybackHistory(): Promise<void>;
+  restoreLibrary(data: string): Promise<void>;
+  storeProgress(index: number, position: number): Promise<void>;
   saveSession(session: string): Promise<void>;
   getSession(): Promise<string | null>;
   savePreference(key: string, value: string): Promise<void>;
@@ -29,6 +33,12 @@ type MusicLibraryModule = {
   exportBackup(fileName: string, contents: string): Promise<boolean>;
   importBackup(): Promise<string | null>;
   exportPlaylistFile(fileName: string, contents: string): Promise<boolean>;
+  exportMp3Copy(
+    trackId: string,
+    metadata: string,
+    coverUri: string | null,
+  ): Promise<boolean>;
+  pickMp3Cover(): Promise<string | null>;
   importPlaylistFile(): Promise<string | null>;
   importLyricsFile(): Promise<string | null>;
   getLyrics(trackId: string): Promise<string | null>;
@@ -184,7 +194,17 @@ export function setPlaylistTracks(
   return musicLibrary.setPlaylistTracks(playlistId, trackIds);
 }
 
-export function recordPlaybackHistory(trackId: string): Promise<void> {
+export async function getListeningHistory() {
+  if (!musicLibrary) throw new Error('El módulo de música no está disponible.');
+  return musicLibrary.getListeningHistory();
+}
+
+export async function updateListeningTime(id: number, ms: number) {
+  if (!musicLibrary) throw new Error('El módulo de música no está disponible.');
+  await musicLibrary.updateListeningTime(id, ms);
+}
+
+export function recordPlaybackHistory(trackId: string): Promise<number> {
   if (!musicLibrary) {
     throw new Error('El módulo nativo de música no está disponible.');
   }
@@ -203,6 +223,28 @@ export function getTopPlayed(): Promise<TopPlayed[]> {
     throw new Error('El módulo nativo de música no está disponible.');
   }
   return musicLibrary.getTopPlayed();
+}
+
+export async function restoreLibrary(data: {
+  favoriteIds: string[];
+  playlists: { name: string; trackIds: string[] }[];
+  history?: { trackId: string; playedAt: number; listenedMs?: number }[];
+}) {
+  if (!musicLibrary)
+    throw new Error('El módulo nativo de música no está disponible.');
+  await musicLibrary.restoreLibrary(JSON.stringify(data));
+}
+
+export async function storeProgress(index: number, position: number) {
+  if (
+    !musicLibrary ||
+    !Number.isInteger(index) ||
+    index < 0 ||
+    !Number.isFinite(position) ||
+    position < 0
+  )
+    return;
+  await musicLibrary.storeProgress(index, position);
 }
 
 export function storeSession(session: string): Promise<void> {
@@ -264,6 +306,33 @@ export function exportM3uFile(
     throw new Error('El módulo nativo de música no está disponible.');
   }
   return musicLibrary.exportPlaylistFile(fileName, contents);
+}
+
+/** Opens Android's save picker and writes a separate MP3 copy with the supplied tags. */
+export function exportEditedMp3(
+  track: Track,
+  metadata: {
+    title: string;
+    artist: string;
+    album: string;
+    genre: string;
+    year: string;
+  },
+  coverUri: string | null = track.artwork,
+): Promise<boolean> {
+  if (!musicLibrary)
+    throw new Error('El módulo nativo de música no está disponible.');
+  return musicLibrary.exportMp3Copy(
+    track.id,
+    JSON.stringify(metadata),
+    coverUri,
+  );
+}
+
+export function pickMp3Cover(): Promise<string | null> {
+  if (!musicLibrary)
+    throw new Error('El módulo nativo de música no está disponible.');
+  return musicLibrary.pickMp3Cover();
 }
 
 export function importM3uFile(): Promise<string | null> {

@@ -1,3 +1,4 @@
+import { artworkStyle, usePlayerAppearance } from '../player/appearance/playerAppearance';
 import { memo } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { Music2 } from 'lucide-react-native';
@@ -14,6 +15,8 @@ export const Cover = memo(function CoverImage({
 }) {
   const { colors } = useColors();
   const styles = useStyles();
+  const appearance = usePlayerAppearance();
+  const resize = !['estandar', 'kawaii'].includes(colors.design.player);
   const shape = {
     borderRadius: round
       ? size / 2
@@ -22,21 +25,13 @@ export const Cover = memo(function CoverImage({
       : colors.design.radius.sm,
     height: size,
     width: size,
-    // Brutalist covers are framed like everything else in that theme, and
-    // Manga covers like a panel, with a thin ink line.
     borderWidth:
-      size < 56
-        ? 0
-        : colors.design.line >= 3
-        ? colors.design.line
-        : colors.design.player === 'manga'
-        ? 2
-        : 0,
+      size < 56 ? 0 : colors.design.line >= 3 ? colors.design.line : 0,
     borderColor: colors.text,
   };
 
   return (
-    <View style={[styles.cover, shape]}>
+    <View style={[styles.cover, shape, artworkStyle(appearance, size, resize)]}>
       {uri ? (
         <Image
           fadeDuration={0}

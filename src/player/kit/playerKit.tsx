@@ -1,6 +1,7 @@
+import { useForeground } from '../../hooks/useForeground';
 // The shared kit of every themed player: usePlayerKit (track, position,
 // actions, tools, sheets), SeekArea, DragHeader and useTrackChange.
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import {
   View,
   type LayoutChangeEvent,
@@ -13,7 +14,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { RepeatMode } from 'react-native-track-player';
 import { useApp } from '../../state/AppContext';
 import { formatTime } from '../../utils/formatTime';
-import { usePlaybackProgress } from '../PlaybackProgress';
+import { usePlaybackProgress } from '../controls/PlaybackProgress';
 import { useSleepTimer } from '../sheets';
 
 export type SkinProps = {
@@ -24,6 +25,7 @@ export type SkinProps = {
 
 /** Everything a themed player needs, so each one only draws. */
 export function usePlayerKit({ covered }: { covered: boolean }) {
+  const foreground = useForeground();
   const { music, setPlayerSheet } = useApp();
   const {
     currentTrack: track,
@@ -62,9 +64,10 @@ export function usePlayerKit({ covered }: { covered: boolean }) {
   }
 
   const favorite = track ? favoriteIds.has(track.id) : false;
-  const index = track
-    ? playbackQueue.findIndex(item => item.id === track.id)
-    : -1;
+  const index = useMemo(
+    () => (track ? playbackQueue.findIndex(item => item.id === track.id) : -1),
+    [playbackQueue, track],
+  );
   const sleepCaption =
     timer.mode === 'time'
       ? formatTime(secondsLeft)
@@ -76,8 +79,8 @@ export function usePlayerKit({ covered }: { covered: boolean }) {
     track,
     sourceLabel: playbackSourceLabel,
     /** Visible, playing and not under a sheet: animations may run. */
-    lively: isPlaying && playerExpanded && !covered,
-    visible: playerExpanded && !covered,
+    lively: isPlaying && playerExpanded && !covered && foreground,
+    visible: playerExpanded && !covered && foreground,
     isPlaying,
     ready: playerReady,
     busy: queueUpdating,
@@ -185,7 +188,7 @@ export function SeekArea({
           min: 0,
           max: Math.ceil(kit.duration),
           now: Math.floor(kit.position),
-          text: formatTime(kit.position),
+          text: `${formatTime(kit.position)} de ${formatTime(kit.duration)}`,
         }}
         collapsable={false}
         onAccessibilityAction={event => {

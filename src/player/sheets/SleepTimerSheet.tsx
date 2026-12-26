@@ -6,7 +6,7 @@ import {
 import { useApp } from '../../state/AppContext';
 import { SheetAction } from '../../ui/Sheet';
 import { formatTime } from '../../utils/formatTime';
-import { PlaybackPanel } from '../PlaybackPanel';
+import { PlaybackPanel } from '../window/PlaybackPanel';
 
 import { useSleepTimer } from './useSleepTimer';
 

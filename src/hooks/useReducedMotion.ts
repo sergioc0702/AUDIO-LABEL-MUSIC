@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { usePlayerAppearance } from '../player/appearance/playerAppearance';
 import { AccessibilityInfo } from 'react-native';
 
 /** Follows Android's "Remove animations" accessibility setting. */
@@ -24,5 +25,6 @@ export function useReducedMotion(): boolean {
     };
   }, []);
 
-  return reducedMotion;
+  const appearance = usePlayerAppearance();
+  return reducedMotion || appearance?.animationIntensity === 'off';
 }

@@ -1,3 +1,4 @@
+import { PlayerBackdrop, PlayerArtwork } from '../../player/appearance/PlayerBackdrop';
 /**
  * Terror: a dark abandoned room lit only by a flashlight that sweeps the room
  * on its own while the music plays. Something comes closer while the song plays, but only while the
@@ -12,7 +13,6 @@
  */
 import { useMemo, useState, type ReactNode } from 'react';
 import {
-  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -50,7 +50,11 @@ import {
   type PlayerKit,
   type SkinProps,
 } from '../../player/kit/playerKit';
-import { noise, useSceneClock, type SceneClock } from '../../player/kit/sceneClock';
+import {
+  noise,
+  useSceneClock,
+  type SceneClock,
+} from '../../player/kit/sceneClock';
 
 const TYPE = 'SpecialElite-Regular';
 const WET = 'RubikWetPaint-Regular';
@@ -249,6 +253,7 @@ function hexOf(rgb: string | undefined) {
  * inside the sheet, so Android draws it all.
  */
 function Darkness({
+  active,
   bx,
   by,
   dim,
@@ -256,6 +261,7 @@ function Darkness({
   width,
   height,
 }: {
+  active: boolean;
   bx: SharedValue<number>;
   by: SharedValue<number>;
   dim: SharedValue<number>;
@@ -273,6 +279,20 @@ function Darkness({
     ],
   }));
   const fade = useAnimatedStyle(() => ({ opacity: dim.value }));
+  // At rest the spotlight is replaced by a static, translucent room light.
+  // This preserves the polaroid and metadata even if frame callbacks stop.
+  if (!active) {
+    return (
+      <View
+        pointerEvents="none"
+        testID="terror-ambient-light"
+        style={[
+          StyleSheet.absoluteFill,
+          { backgroundColor: s.dark, opacity: 0.28 },
+        ]}
+      />
+    );
+  }
   const black = { backgroundColor: s.dark, opacity: 0.985 };
   return (
     <>
@@ -473,7 +493,7 @@ function Polaroid({
       <View style={[styles.tape, { backgroundColor: s.paper }]} />
       <View style={{ width: photo, height: photo }}>
         {uri ? (
-          <Image
+          <PlayerArtwork
             fadeDuration={0}
             resizeMethod="resize"
             source={{ uri }}
@@ -683,7 +703,9 @@ export function TerrorPlayer({ covered, headerGesture, onClose }: SkinProps) {
       const battery = 1 - clock.progress.value;
       const rate = battery < 0.2 ? 0.3 : battery < 0.5 ? 0.08 : 0.02;
       const flicker = noise(Math.floor(wall * 14)) < rate;
-      dim.value = on ? (flicker ? 0.55 : 0) : 0.985;
+      // Keep the polaroid readable at rest so the paused player still shows
+      // the song and artist while the room remains almost completely dark.
+      dim.value = on ? (flicker ? 0.55 : 0) : 0.52;
 
       // It only moves while the light is not on it, and catches up fast.
       const p = place(near.value);
@@ -785,6 +807,7 @@ export function TerrorPlayer({ covered, headerGesture, onClose }: SkinProps) {
         { backgroundColor: s.dark, paddingTop: insets.top },
       ]}
     >
+      <PlayerBackdrop />
       <View style={[styles.stage, { top: insets.top, height: H }]}>
         {/* The room, the polaroid and it: they breathe and shake together. */}
         <Animated.View
@@ -810,7 +833,15 @@ export function TerrorPlayer({ covered, headerGesture, onClose }: SkinProps) {
           <Creature near={near} scale={scale} />
         </Animated.View>
 
-        <Darkness bx={bx} by={by} dim={dim} height={H} k={k} width={width} />
+        <Darkness
+          active={kit.isPlaying && !clock.reduced}
+          bx={bx}
+          by={by}
+          dim={dim}
+          height={H}
+          k={k}
+          width={width}
+        />
         <DarkEyes near={near} scale={scale} />
         <Animated.View
           pointerEvents="none"

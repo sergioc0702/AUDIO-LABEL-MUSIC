@@ -2,8 +2,8 @@ import { Switch, Text, useWindowDimensions, View } from 'react-native';
 import { useApp } from '../../state/AppContext';
 import { useColors } from '../../theme/theme';
 import { Tap } from '../../ui/Tap';
-import { EqualizerBandControl } from '../controls';
-import { PlaybackPanel } from '../PlaybackPanel';
+import { EqualizerBandControl } from '../controls/controls';
+import { PlaybackPanel } from '../window/PlaybackPanel';
 
 import { useStyles } from './sheetStyles';
 

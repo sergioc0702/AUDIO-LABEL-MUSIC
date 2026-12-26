@@ -1,6 +1,6 @@
+import { PlayerBackdrop, PlayerArtwork } from '../../player/appearance/PlayerBackdrop';
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import {
-  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -52,7 +52,6 @@ const BAR_HEIGHTS = [
 ];
 const TYPE_MS = 55;
 /** Anton capitals are about this wide, as a share of the font size. */
-const CAP_WIDTH = 0.47;
 
 const two = (value: number) => String(value).padStart(2, '0');
 
@@ -85,7 +84,7 @@ function CoverCell({ kit, width }: { kit: PlayerKit; width: number }) {
     <View pointerEvents="none" style={[styles.coverCell, { width }]}>
       <Animated.View style={[StyleSheet.absoluteFill, style]}>
         {artwork ? (
-          <Image
+          <PlayerArtwork
             resizeMode="cover"
             source={{ uri: artwork }}
             style={StyleSheet.absoluteFill}
@@ -129,24 +128,30 @@ function Headline({ kit, size }: { kit: PlayerKit; size: number }) {
   const title = kit.track?.title ?? '';
   const [typed, setTyped] = useState<number | null>(null);
   useTrackChange(kit.track?.id, () => {
-    if (!reduced) setTyped(0);
+    if (!reduced && kit.lively) setTyped(0);
   });
   useEffect(() => {
     if (typed === null) return;
+    if (reduced || !kit.lively) {
+      setTyped(null);
+      return;
+    }
     if (typed >= title.length) {
       const done = setTimeout(() => setTyped(null), 400);
       return () => clearTimeout(done);
     }
     const timer = setTimeout(() => setTyped(typed + 1), TYPE_MS);
     return () => clearTimeout(timer);
-  }, [title.length, typed]);
+  }, [kit.lively, reduced, title.length, typed]);
   const typing = typed !== null;
   return (
     <Text
       accessibilityLabel={title}
       accessibilityRole="header"
+      adjustsFontSizeToFit
+      minimumFontScale={0.7}
       ellipsizeMode="tail"
-      numberOfLines={5}
+      numberOfLines={2}
       style={[
         styles.headline,
         { fontSize: size, lineHeight: Math.round(size * 1.14) },
@@ -358,15 +363,9 @@ export function BrutalPlayer({ covered, headerGesture, onClose }: SkinProps) {
   const track = kit.track;
   // The frame is 12 pt from each edge; its rules take 3 pt on each side.
   const inner = width - 24 - RULE * 2;
-  const coverWidth = Math.round(inner * 0.6);
-  const headlineWidth = inner - coverWidth - RULE - 20;
-  const longest = Math.max(
-    4,
-    ...track.title.split(/\s+/).map(word => word.length),
-  );
-  const headSize = Math.round(
-    Math.max(24, Math.min(48, headlineWidth / (longest * CAP_WIDTH))),
-  );
+  const coverWidth = Math.round(inner * 0.58);
+  const headSize = Math.min(32, Math.max(23, Math.round(inner / 10)));
+  const headHeight = Math.round(headSize * 1.14) * 2 + 30;
   const filled = kit.progress * SEGMENTS;
   const { hot, onHot } = colors.skin;
   const RepeatIcon = kit.repeatMode === RepeatMode.Track ? Repeat1 : Repeat;
@@ -429,6 +428,7 @@ export function BrutalPlayer({ covered, headerGesture, onClose }: SkinProps) {
         { paddingTop: insets.top + 6, paddingBottom: insets.bottom + 12 },
       ]}
     >
+      <PlayerBackdrop />
       <View style={styles.frame}>
         <DragHeader
           gesture={headerGesture}
@@ -475,8 +475,8 @@ export function BrutalPlayer({ covered, headerGesture, onClose }: SkinProps) {
         </DragHeader>
 
         <View style={[styles.row, styles.hero]}>
-          <CoverCell kit={kit} width={coverWidth} />
-          <View style={styles.headCell}>
+          <CoverCell kit={kit} width={inner} />
+          <View style={[styles.headCell, { height: headHeight }]}>
             <Text style={styles.kicker}>AHORA SUENA</Text>
             <Headline kit={kit} size={headSize} />
           </View>
@@ -487,15 +487,19 @@ export function BrutalPlayer({ covered, headerGesture, onClose }: SkinProps) {
             style={[styles.infoCell, styles.ruleRight, { width: coverWidth }]}
           >
             <Text style={styles.kicker}>ARTISTA</Text>
-            <Text numberOfLines={1} style={styles.artist}>
+            <Text
+              accessibilityLabel={track.artist}
+              adjustsFontSizeToFit
+              minimumFontScale={0.8}
+              numberOfLines={2}
+              style={styles.artist}
+            >
               {track.artist}
             </Text>
           </View>
           <View style={styles.timeCell}>
-            <Text style={styles.now}>{formatTime(kit.position)}</Text>
-            <Text numberOfLines={1} style={styles.left}>
-              −{formatTime(Math.max(0, kit.duration - kit.position))} ·{' '}
-              {formatTime(kit.duration)}
+            <Text style={styles.now}>
+              {formatTime(kit.position)} / {formatTime(kit.duration)}
             </Text>
           </View>
         </View>
@@ -642,8 +646,9 @@ const useStyles = createStyles(colors => {
       textAlign: 'right',
     },
     issueSub: { fontFamily: body },
-    hero: { flex: 1, minHeight: 190, flexDirection: 'row' },
+    hero: { flex: 1, minHeight: 190, flexDirection: 'column' },
     coverCell: {
+      flex: 1,
       overflow: 'hidden',
       borderRightWidth: RULE,
       borderColor: rule,
@@ -669,11 +674,11 @@ const useStyles = createStyles(colors => {
       textTransform: 'uppercase',
     },
     headCell: {
-      flex: 1,
       paddingHorizontal: 10,
       paddingTop: 10,
       paddingBottom: 8,
-      justifyContent: 'space-between',
+      justifyContent: 'center',
+      gap: 2,
       overflow: 'hidden',
     },
     kicker: {
@@ -696,8 +701,8 @@ const useStyles = createStyles(colors => {
     artist: {
       color: colors.text,
       fontFamily: display,
-      fontSize: 24,
-      lineHeight: 30,
+      fontSize: 18,
+      lineHeight: 22,
       textTransform: 'uppercase',
     },
     timeCell: {
@@ -709,8 +714,8 @@ const useStyles = createStyles(colors => {
     now: {
       color: colors.text,
       fontFamily: display,
-      fontSize: 30,
-      lineHeight: 34,
+      fontSize: 19,
+      lineHeight: 24,
       fontVariant: ['tabular-nums'],
     },
     left: {

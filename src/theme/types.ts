@@ -15,16 +15,12 @@ export type PlayerStyle =
   | 'terminal'
   | 'tornamesa'
   | 'mixtape'
-  | 'taquilla'
   | 'pixel'
   | 'vaporwave'
-  | 'manga'
   | 'naveespacial'
   | 'constelacion'
   | 'cyberpunk'
-  | 'terror'
-  | 'bloques'
-  | 'poder';
+  | 'terror';
 
 /** Extra colors that only one theme's own pieces use. */
 export type SkinColors = Record<string, string>;
@@ -57,30 +53,23 @@ export type ThemeDesign = {
     | 'listing'
     | 'keys'
     | 'tapes'
-    | 'tickets'
-    | 'panels'
     | 'console'
     | 'cartridges'
     | 'sunsets'
     | 'starry'
     | 'exits'
-    | 'notes'
-    | 'bricks'
-    | 'aura';
+    | 'notes';
   tabs:
     | 'pill'
     | 'blocks'
     | 'brackets'
     | 'underline'
-    | 'bubbles'
     | 'hud'
     | 'cursor'
     | 'horizon'
     | 'sparkle'
     | 'neural'
-    | 'flashlight'
-    | 'stack'
-    | 'ki';
+    | 'flashlight';
   mini:
     | 'card'
     | 'dog'
@@ -88,16 +77,12 @@ export type ThemeDesign = {
     | 'band'
     | 'vinyl'
     | 'cassette'
-    | 'ticket'
-    | 'panel'
     | 'cockpit'
     | 'handheld'
     | 'vhs'
     | 'starlit'
     | 'speedo'
-    | 'battery'
-    | 'tiles'
-    | 'orb';
+    | 'battery';
 };
 
 export type PaletteColors = {

@@ -1,3 +1,5 @@
+import { PlayerBackdrop } from '../../player/appearance/PlayerBackdrop';
+import { useSceneFrames } from '../../hooks/useSceneFrames';
 import { useEffect, useState, type ComponentType } from 'react';
 import {
   Pressable,
@@ -139,9 +141,7 @@ function Cassette({ kit, width }: { kit: PlayerKit; width: number }) {
     left.value = (left.value + turn * (30 / packLeft)) % 360;
     right.value = (right.value + turn * (30 / packRight)) % 360;
   }, false);
-  useEffect(() => {
-    frame.setActive(kit.visible && !reduced);
-  }, [frame, kit.visible, reduced]);
+  useSceneFrames(frame, kit.visible && !reduced, kit.isPlaying, 900);
 
   useTrackChange(kit.track?.id, () => {
     if (reduced) return;
@@ -516,6 +516,7 @@ export function MixtapePlayer({ covered, headerGesture, onClose }: SkinProps) {
         { paddingTop: insets.top, paddingBottom: insets.bottom + 12 },
       ]}
     >
+      <PlayerBackdrop />
       <DragHeader gesture={headerGesture} style={local.top}>
         <Pressable
           accessibilityLabel="Cerrar reproductor"
@@ -641,7 +642,7 @@ export function MixtapePlayer({ covered, headerGesture, onClose }: SkinProps) {
                 {formatTime(kit.position)}
               </Text>
               <Text style={[local.time, local.faint, { color: deckInk }]}>
-                -{formatTime(Math.max(0, kit.duration - kit.position))}
+                {formatTime(kit.duration || track.duration)}
               </Text>
             </View>
           </View>
@@ -839,7 +840,7 @@ const useStyles = createStyles(colors => {
       paddingBottom: 14,
       gap: 6,
     },
-    keyText: { fontFamily: semi, fontSize: 13, letterSpacing: 1.3 },
+    keyText: { fontFamily: semi, fontSize: 15, letterSpacing: 1.3 },
     dim: { opacity: 0.45 },
     pressed: { opacity: 0.7 },
     seek: { height: 34, justifyContent: 'center' },
@@ -870,7 +871,7 @@ const useStyles = createStyles(colors => {
       gap: 4,
       boxShadow: '0 3px 0 rgba(0,0,0,0.25)',
     },
-    stickerText: { fontFamily: hand, fontSize: 22, lineHeight: 24 },
+    stickerText: { fontFamily: hand, fontSize: 24, lineHeight: 28 },
     scrim: { backgroundColor: colors.scrim },
     panel: {
       position: 'absolute',

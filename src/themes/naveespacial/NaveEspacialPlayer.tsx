@@ -1,6 +1,6 @@
+import { PlayerBackdrop, PlayerArtwork } from '../../player/appearance/PlayerBackdrop';
 import { useMemo, useState } from 'react';
 import {
-  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -120,7 +120,7 @@ function PlanetSurface({
   const s = colors.skin;
   const face = (key: string) =>
     uri ? (
-      <Image
+      <PlayerArtwork
         key={key}
         fadeDuration={0}
         resizeMethod="resize"
@@ -506,7 +506,7 @@ function Ignition({ clock, kit }: { clock: SceneClock; kit: PlayerKit }) {
           )}
         </Svg>
         <Text style={[styles.engine, { color: s.onAccent }]}>
-          {kit.isPlaying ? 'EN VUELO' : 'ENCENDER'}
+          {kit.isPlaying ? 'EN VUELO' : 'PLAY'}
         </Text>
       </Pressable>
     </View>
@@ -809,6 +809,7 @@ export function NaveEspacialPlayer({
         },
       ]}
     >
+      <PlayerBackdrop />
       <DragHeader gesture={headerGesture} style={styles.header}>
         <Pressable
           accessibilityLabel="Cerrar reproductor"
@@ -1070,7 +1071,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 4,
   },
-  engine: { fontFamily: HUD, fontSize: 11, lineHeight: 14, letterSpacing: 2 },
+  engine: { fontFamily: HUD, fontSize: 10, lineHeight: 14, letterSpacing: 1.5 },
   tools: {
     height: TOOLS,
     marginTop: 12,
@@ -1097,9 +1098,9 @@ const styles = StyleSheet.create({
   knob: { height: 10, borderRadius: 3 },
   toggleText: {
     fontFamily: HUD,
-    fontSize: 10,
-    lineHeight: 13,
-    letterSpacing: 1,
+    fontSize: 11,
+    lineHeight: 15,
+    letterSpacing: 0.5,
     paddingHorizontal: 2,
   },
   footer: {

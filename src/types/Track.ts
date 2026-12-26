@@ -7,6 +7,8 @@ export type Track = {
   albumId: string;
   genre?: string | null;
   year?: number | null;
+  trackNumber?: number | null;
+  discNumber?: number | null;
   duration: number;
   dateAdded: number;
   artwork: string | null;

@@ -1,3 +1,4 @@
+import { seekFeedback } from '../services/playback/seekFeedback';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
@@ -13,6 +14,7 @@ import {
 } from 'react-native-track-player';
 import {
   addPlayerTrack,
+  addPlayerTracks,
   getActivePlayerTrackIndex,
   getPlayerQueue,
   jumpPlayerBy,
@@ -24,6 +26,7 @@ import {
   pausePlayer,
   playPlayer,
   removePlayerTrack,
+  removePlayerTracks,
   removeUpcomingPlayerTracks,
   replacePlayerQueue,
   resetPlayerQueue,
@@ -40,8 +43,10 @@ import {
 } from '../services/playback/resumePositions';
 import { claimRemoteShuffle } from '../services/playback/remoteShuffle';
 import {
+  type PlaybackSession,
   getSessionDetails,
   readSession,
+  persistQueue,
   rememberSessionDetails,
   restoreSession,
   saveSession,
@@ -49,11 +54,9 @@ import {
 import {
   deleteTrackFromDevice,
   deleteTracksFromDevice,
-  recordPlaybackHistory,
-  setTrackFavorite,
+  restoreLibrary,
   refreshNotification,
   setNotificationShuffle,
-  storeSession,
 } from '../native/musicLibrary';
 import type { Playlist, Track } from '../types/Track';
 import { describeFailure } from './music/failure';
@@ -145,6 +148,7 @@ export function useMusicController({
   const queueOperationInProgress = useRef(false);
   const trackFiles = useTrackFiles({
     tracks,
+    backupTracks: library.backupTracks,
     favoriteIds,
     setFavoriteIds,
     playlists,
@@ -153,11 +157,13 @@ export function useMusicController({
     ...notices,
   });
   const originalQueueOrder = useRef<Array<{ id: string }>>([]);
+  const [previousSession, setPreviousSession] = useState<
+    (PlaybackSession & { playing: boolean }) | null
+  >(null);
+  const replacing = useRef(false);
   const sessionChecked = useRef(false);
-  const restoringSession = useRef(false);
   const undoTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const undoInterval = useRef<ReturnType<typeof setInterval> | null>(null);
-  const lastRecordedTrackId = useRef<string | null>(null);
   const playbackPosition = useRef(0);
   const activeTrack = useActiveTrack();
   const playbackState = usePlaybackState();
@@ -183,16 +189,18 @@ export function useMusicController({
         setPlaybackSourceLabel(details.sourceLabel);
         return;
       }
-      const session = await readSession();
+      const session = await readSession().catch(async () => {
+        // One retry for transient storage failures. Never append a saved
+        // queue if the listener has started another one in the meantime.
+        await new Promise<void>(resolve => setTimeout(resolve, 400));
+        return readSession();
+      });
+      if (replacing.current || (session && (await getPlayerQueue()).length))
+        return;
       if (!session) {
         return;
       }
-      // A restored song is resumed, not played again: keep it out of the history.
-      restoringSession.current = true;
-      lastRecordedTrackId.current = session.trackIds[session.index] ?? null;
-      const restored = await restoreSession(session, tracks).finally(() => {
-        restoringSession.current = false;
-      });
+      const restored = await restoreSession(session, tracks);
       if (restored.length === 0) {
         return;
       }
@@ -205,8 +213,11 @@ export function useMusicController({
       setShuffleEnabled(session.shuffle);
       shuffleEnabledRef.current = session.shuffle;
       setRepeatMode(session.repeatMode ?? RepeatMode.Off);
-    })().catch(() => undefined);
-  }, [playerReady, tracks]);
+    })().catch(() => {
+      sessionChecked.current = false;
+      setErrorMessage('No se pudo recuperar la cola guardada.');
+    });
+  }, [playerReady, setErrorMessage, tracks]);
 
   const rememberPlaybackPosition = useCallback((position: number) => {
     playbackPosition.current = position;
@@ -276,36 +287,21 @@ export function useMusicController({
   }, [loadPlaybackHistory, loadPlaylists, setErrorMessage]);
 
   useEffect(() => {
-    const trackId = activeTrack?.id;
-    if (
-      !playerReady ||
-      !trackId ||
-      restoringSession.current ||
-      lastRecordedTrackId.current === trackId ||
-      !tracks.some(track => track.id === trackId)
-    ) {
-      return;
-    }
-
-    lastRecordedTrackId.current = trackId;
-    recordPlaybackHistory(trackId)
-      .then(loadPlaybackHistory)
-      .catch(error => {
-        setErrorMessage(
-          describeFailure(
-            error,
-            'No se pudo guardar el historial',
-            'No se pudo guardar el historial de reproducción.',
-          ),
-        );
-      });
-  }, [
-    activeTrack?.id,
-    loadPlaybackHistory,
-    playerReady,
-    setErrorMessage,
-    tracks,
-  ]);
+    const changed = DeviceEventEmitter.addListener(
+      'listeningHistoryChanged',
+      loadPlaybackHistory,
+    );
+    const failed = DeviceEventEmitter.addListener(
+      'listeningHistoryError',
+      () => {
+        setErrorMessage('No se pudo guardar el historial de reproducción.');
+      },
+    );
+    return () => {
+      changed.remove();
+      failed.remove();
+    };
+  }, [loadPlaybackHistory, setErrorMessage]);
 
   useEffect(() => {
     if (!playerReady || tracks.length === 0) {
@@ -314,6 +310,7 @@ export function useMusicController({
 
     getPlayerQueue()
       .then(async queue => {
+        let removed = false;
         // A song that left the library must leave the player too, or the
         // positions shown in the queue stop matching the real ones.
         if (!queueOperationInProgress.current) {
@@ -323,9 +320,8 @@ export function useMusicController({
             )
             .filter(index => index >= 0)
             .reverse();
-          for (const index of missing) {
-            await removePlayerTrack(index);
-          }
+          await removePlayerTracks(missing);
+          removed = missing.length > 0;
         }
         const liveQueue = queue
           .map(item => tracksById.get(String(item.id)))
@@ -339,6 +335,12 @@ export function useMusicController({
             : originalQueueOrder.current
                 .map(track => tracksById.get(track.id))
                 .filter((track): track is Track => track !== undefined);
+        if (removed) {
+          persistQueue(
+            liveQueue.map(item => item.id),
+            originalQueueOrder.current,
+          );
+        }
       })
       .catch(error => {
         setErrorMessage(
@@ -507,8 +509,14 @@ export function useMusicController({
           if (indexesToRemove.length > 0 && activeTrack?.id === track.id) {
             await pausePlayer();
           }
-          for (const index of indexesToRemove) {
-            await removePlayerTrack(index);
+          await removePlayerTracks(indexesToRemove);
+          if (indexesToRemove.length) {
+            persistQueue(
+              nativeQueue
+                .map(item => String(item.id))
+                .filter(id => id !== track.id),
+              originalQueueOrder.current.filter(item => item.id !== track.id),
+            );
           }
         } catch (error) {
           queueCleanupError = describeFailure(
@@ -546,6 +554,9 @@ export function useMusicController({
   }
 
   async function seekToPosition(position: number) {
+    const finish = currentTrack
+      ? seekFeedback.begin(currentTrack.id, position)
+      : undefined;
     try {
       await seekPlayerTo(position);
       setErrorMessage(null);
@@ -559,6 +570,8 @@ export function useMusicController({
         ),
       );
       return false;
+    } finally {
+      finish?.();
     }
   }
 
@@ -598,7 +611,29 @@ export function useMusicController({
       return;
     }
 
+    if (replacing.current || queueUpdating) return;
+    const index = playbackQueue.findIndex(item => item.id === currentTrack?.id);
+    const snapshot =
+      index < 0
+        ? null
+        : {
+            ...getSessionDetails(),
+            trackIds: playbackQueue.map(item => item.id),
+            index,
+            position: playbackPosition.current,
+            repeatMode,
+            playing: isPlaying,
+            sourceLabel: playbackSourceLabel,
+          };
+    replacing.current = true;
+    setQueueUpdating(true);
     try {
+      if (
+        snapshot &&
+        (queue.length !== playbackQueue.length ||
+          queue.some((item, i) => item.id !== playbackQueue[i].id))
+      )
+        setPreviousSession(snapshot);
       originalQueueOrder.current = [...queueTracks];
       setPlaybackSourceLabel(sourceLabel);
       setPlaybackQueue(queue);
@@ -607,6 +642,7 @@ export function useMusicController({
         sourceLabel,
       });
       await replacePlayerQueue(queue, selectedIndex);
+      saveSession(queue.map(item => item.id)).catch(() => undefined);
       setErrorMessage(null);
     } catch (error) {
       setErrorMessage(
@@ -616,6 +652,40 @@ export function useMusicController({
           'No se pudo reproducir la canción.',
         ),
       );
+    } finally {
+      replacing.current = false;
+      setQueueUpdating(false);
+    }
+  }
+
+  async function recoverPreviousQueue() {
+    if (!previousSession || replacing.current || queueUpdating) return;
+    if (!previousSession.trackIds.some(id => tracksById.has(id))) {
+      setErrorMessage('Las canciones anteriores ya no están disponibles.');
+      return;
+    }
+    replacing.current = true;
+    setQueueUpdating(true);
+    try {
+      await resetPlayerQueue();
+      const restored = await restoreSession(previousSession, tracks);
+      setPlaybackQueue(restored);
+      setPlaybackSourceLabel(previousSession.sourceLabel);
+      originalQueueOrder.current = previousSession.originalTrackIds
+        .filter(id => tracksById.has(id))
+        .map(id => ({ id }));
+      setShuffleEnabled(previousSession.shuffle);
+      shuffleEnabledRef.current = previousSession.shuffle;
+      setRepeatMode(previousSession.repeatMode);
+      if (previousSession.playing) await playPlayer();
+      setPreviousSession(null);
+      await saveSession(restored.map(item => item.id));
+      setErrorMessage(null);
+    } catch {
+      setErrorMessage('No se pudo recuperar la cola anterior.');
+    } finally {
+      replacing.current = false;
+      setQueueUpdating(false);
     }
   }
 
@@ -790,18 +860,20 @@ export function useMusicController({
         liveQueue.map(item => item.id),
         safeActiveIndex,
       );
-      await refreshPlaybackQueue();
       shuffleEnabledRef.current = nextEnabled;
       if (!nextEnabled) {
         originalQueueOrder.current = [];
       }
       rememberSessionDetails({
         shuffle: nextEnabled,
-        originalTrackIds: originalQueueOrder.current.map(track => track.id),
       });
+      await refreshPlaybackQueue();
       setErrorMessage(null);
     } catch (error) {
       setShuffleEnabled(previousEnabled);
+      shuffleEnabledRef.current = previousEnabled;
+      originalQueueOrder.current = previousOriginalOrder;
+      rememberSessionDetails({ shuffle: previousEnabled });
       let message = describeFailure(
         error,
         'No se pudo cambiar la mezcla',
@@ -841,7 +913,6 @@ export function useMusicController({
             : 'No se pudo recuperar el estado de la cola.';
         message = `${message} ${detail}`;
       }
-      originalQueueOrder.current = previousOriginalOrder;
       setErrorMessage(message);
     } finally {
       queueOperationInProgress.current = false;
@@ -956,11 +1027,15 @@ export function useMusicController({
     try {
       const nativeQueue = await getPlayerQueue();
       const queuedIds = new Set(nativeQueue.map(item => String(item.id)));
-      const fresh = items.filter(item => !queuedIds.has(item.id));
+      const fresh = items.filter(item => {
+        if (queuedIds.has(item.id)) return false;
+        queuedIds.add(item.id);
+        return true;
+      });
       if (nativeQueue.length === 0) {
         queueOperationInProgress.current = false;
-        await playTracks(items, items[0], 'Cola de reproducción');
-        showQueueNotice(`${formatTrackCount(items.length)} en la cola.`);
+        await playTracks(fresh, fresh[0], 'Cola de reproducción');
+        showQueueNotice(`${formatTrackCount(fresh.length)} en la cola.`);
         return;
       }
       if (fresh.length === 0) {
@@ -968,7 +1043,7 @@ export function useMusicController({
         return;
       }
       const activeIndex = (await getActivePlayerTrackIndex()) ?? -1;
-      let insertIndex =
+      const insertIndex =
         placement === 'next'
           ? Math.max(0, Math.min(activeIndex + 1, nativeQueue.length))
           : nativeQueue.length;
@@ -981,11 +1056,11 @@ export function useMusicController({
                 item => item.id === activeTrack?.id,
               ) + 1,
             );
-      for (const item of fresh) {
-        await addPlayerTrack(item, insertIndex);
-        insertIndex += 1;
-      }
-      originalQueueOrder.current.splice(originalIndex, 0, ...fresh);
+      await addPlayerTracks(fresh, insertIndex);
+      const original = originalQueueOrder.current;
+      originalQueueOrder.current = original
+        .slice(0, originalIndex)
+        .concat(fresh, original.slice(originalIndex));
       await refreshPlaybackQueue();
       showQueueNotice(
         placement === 'next'
@@ -1010,8 +1085,11 @@ export function useMusicController({
   async function favoriteSelection() {
     const items = selectedTracks().filter(track => !favoriteIds.has(track.id));
     try {
-      for (const track of items) {
-        await setTrackFavorite(track.id, true);
+      if (items.length) {
+        await restoreLibrary({
+          favoriteIds: items.map(item => item.id),
+          playlists: [],
+        });
       }
       setFavoriteIds(current => new Set([...current, ...items.map(t => t.id)]));
       refreshNotification();
@@ -1080,8 +1158,14 @@ export function useMusicController({
         if (activeTrack && deleted.has(String(activeTrack.id))) {
           await pausePlayer();
         }
-        for (const index of indexes) {
-          await removePlayerTrack(index);
+        await removePlayerTracks(indexes);
+        if (indexes.length) {
+          persistQueue(
+            nativeQueue
+              .map(item => String(item.id))
+              .filter(id => !deleted.has(id)),
+            originalQueueOrder.current.filter(item => !deleted.has(item.id)),
+          );
         }
       }
       originalQueueOrder.current = originalQueueOrder.current.filter(
@@ -1131,9 +1215,9 @@ export function useMusicController({
         .map(item => tracksById.get(String(item.id)))
         .filter((track): track is Track => track !== undefined),
     );
-    // An empty queue is not saved, so the old one must not come back.
-    (queue.length === 0 ? storeSession('') : saveSession()).catch(
-      () => undefined,
+    persistQueue(
+      queue.map(item => String(item.id)),
+      originalQueueOrder.current,
     );
   }
 
@@ -1354,6 +1438,8 @@ export function useMusicController({
     moveQueueTrack,
     removeQueueTrack,
     undoQueueRemoval,
+    recoverPreviousQueue,
+    canRecoverQueue: !!previousSession,
   };
 }
 

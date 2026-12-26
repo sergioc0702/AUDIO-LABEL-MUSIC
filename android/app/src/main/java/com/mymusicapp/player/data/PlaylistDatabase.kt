@@ -50,6 +50,7 @@ data class PlaybackHistoryEntity(
   @PrimaryKey(autoGenerate = true) val id: Long = 0,
   val trackId: String,
   val playedAt: Long,
+  val listenedMs: Long? = null,
 )
 
 /** Tag values read from an audio file, reused until the file changes. */
@@ -73,8 +74,20 @@ data class TrackLyricsEntity(
   val updatedAt: Long,
 )
 
+@Entity(tableName = "pending_favorites")
+data class PendingFavorite(@PrimaryKey val trackId: String)
+
 @Dao
 interface PlaylistDao {
+  @Insert(onConflict = OnConflictStrategy.IGNORE)
+  suspend fun stageFavorites(rows: List<PendingFavorite>)
+
+  @Query("SELECT trackId FROM pending_favorites")
+  suspend fun pendingFavorites(): List<String>
+
+  @Query("DELETE FROM pending_favorites")
+  suspend fun clearPendingFavorites()
+
   @Query("SELECT * FROM playlists ORDER BY createdAt, name COLLATE NOCASE")
   suspend fun getPlaylists(): List<PlaylistEntity>
 
@@ -109,7 +122,16 @@ interface PlaylistDao {
   suspend fun insertPlaylistTracks(tracks: List<PlaylistTrackEntity>)
 
   @Insert
-  suspend fun insertPlaybackHistory(entry: PlaybackHistoryEntity)
+  suspend fun insertPlaybackHistory(entry: PlaybackHistoryEntity): Long
+
+  @Query("SELECT EXISTS(SELECT 1 FROM playback_history WHERE trackId = :trackId AND playedAt = :playedAt)")
+  suspend fun hasPlaybackHistory(trackId: String, playedAt: Long): Boolean
+
+  @Query("SELECT * FROM playback_history ORDER BY playedAt DESC, id DESC LIMIT 500")
+  suspend fun getListeningHistory(): List<PlaybackHistoryEntity>
+
+  @Query("UPDATE playback_history SET listenedMs = :ms WHERE id = :id AND (listenedMs IS NULL OR listenedMs < :ms)")
+  suspend fun updateListeningTime(id: Long, ms: Long)
 
   @Query(
     "SELECT trackId, MAX(playedAt) AS playedAt FROM playback_history " +
@@ -174,8 +196,9 @@ data class RecentPlaybackEntry(
     PlaybackHistoryEntity::class,
     TrackMetadataEntity::class,
     TrackLyricsEntity::class,
+    PendingFavorite::class,
   ],
-  version = 4,
+  version = 6,
   exportSchema = false,
 )
 abstract class PlaylistDatabase : RoomDatabase() {
@@ -222,6 +245,18 @@ abstract class PlaylistDatabase : RoomDatabase() {
       }
     }
 
+    private val MIGRATION_4_5 = object : Migration(4, 5) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS pending_favorites (trackId TEXT NOT NULL PRIMARY KEY)")
+      }
+    }
+
+    private val MIGRATION_5_6 = object : Migration(5, 6) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE playback_history ADD COLUMN listenedMs INTEGER")
+      }
+    }
+
     @Volatile
     private var instance: PlaylistDatabase? = null
 
@@ -231,7 +266,7 @@ abstract class PlaylistDatabase : RoomDatabase() {
           context.applicationContext,
           PlaylistDatabase::class.java,
           "playlists.db",
-        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { instance = it }
       }
   }
 }

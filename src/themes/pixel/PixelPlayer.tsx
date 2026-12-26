@@ -1,3 +1,5 @@
+import { PlayerBackdrop } from '../../player/appearance/PlayerBackdrop';
+import { useBlink } from '../../hooks/useBlink';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   Pressable,
@@ -168,7 +170,7 @@ function GameScreen({
   const { screen, s1, s2, ink, accent, cloud, ground } = colors.skin;
   const clock = useSharedValue(0);
   const banner = useSharedValue(0);
-  const blink = useSharedValue(1);
+  const blink = useBlink(kit.visible && !kit.isPlaying && !reduced);
   const running = kit.lively && !reduced;
 
   const frame = useFrameCallback(info => {
@@ -186,21 +188,6 @@ function GameScreen({
       withDelay(1300, withTiming(0, { duration: 0 })),
     );
   });
-  // "PAUSA" blinks while the music is stopped.
-  useEffect(() => {
-    if (!kit.isPlaying && !reduced) {
-      blink.value = withRepeat(
-        withSequence(
-          withTiming(1, { duration: 500, easing: Easing.steps(1) }),
-          withTiming(0, { duration: 500, easing: Easing.steps(1) }),
-        ),
-        -1,
-      );
-    } else {
-      cancelAnimation(blink);
-      blink.value = 1;
-    }
-  }, [blink, kit.isPlaying, reduced]);
   const bannerStyle = useAnimatedStyle(() => ({ opacity: banner.value }));
   const pauseStyle = useAnimatedStyle(() => ({
     opacity: banner.value > 0 ? 0 : blink.value,
@@ -329,7 +316,7 @@ function GameScreen({
           ⦿×{two(Math.floor(kit.progress * 40))}
         </Text>
         <Text style={[local.hudText, { color: ink }]}>
-          {formatTime(kit.position)}
+          {formatTime(kit.position)} / {formatTime(kit.duration)}
         </Text>
       </View>
       <View pointerEvents="none" style={local.levelBar}>
@@ -596,6 +583,7 @@ export function PixelPlayer({ covered, headerGesture, onClose }: SkinProps) {
         { paddingTop: insets.top, paddingBottom: insets.bottom + 16 },
       ]}
     >
+      <PlayerBackdrop />
       <DragHeader gesture={headerGesture} style={local.top}>
         <Pressable
           accessibilityLabel="Cerrar reproductor"
@@ -681,7 +669,7 @@ export function PixelPlayer({ covered, headerGesture, onClose }: SkinProps) {
                 numberOfLines={1}
                 style={[local.artist, { color: s.bodyInk }]}
               >
-                {track.artist} · {track.album}
+                {track.artist}
               </Text>
             </View>
 
@@ -1057,8 +1045,8 @@ const useStyles = createStyles(colors => {
       textShadowRadius: 0,
     },
     titles: { gap: 8, paddingHorizontal: 8 },
-    title: { fontFamily: px, fontSize: 13, lineHeight: 22 },
-    artist: { fontFamily: vt, fontSize: 21, lineHeight: 22, opacity: 0.75 },
+    title: { fontFamily: px, fontSize: 16, lineHeight: 24 },
+    artist: { fontFamily: vt, fontSize: 15, lineHeight: 20, opacity: 0.75 },
     controls: {
       flexDirection: 'row',
       justifyContent: 'space-between',

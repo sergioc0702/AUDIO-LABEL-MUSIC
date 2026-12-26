@@ -123,16 +123,12 @@ internal class WidgetPainter(
       "terminal" -> terminal()
       "tornamesa" -> tornamesa()
       "mixtape" -> mixtape()
-      "taquilla" -> taquilla()
       "pixel" -> pixel()
       "vaporwave" -> vaporwave()
-      "manga" -> manga()
       "naveespacial" -> nave()
       "constelacion" -> constelacion()
       "cyberpunk" -> cyberpunk()
       "terror" -> terror()
-      "bloques" -> bloques()
-      "poder" -> poder()
       else -> estandar()
     }
     return bitmap
@@ -572,36 +568,6 @@ internal class WidgetPainter(
     }
   }
 
-  private fun taquilla() {
-    val paper = s("paper", accent)
-    val ink = s("ink", background)
-    val perf = s("perf", sub)
-    val faded = s("faded", surfaceHigh)
-    val stamp = s("stamp", accent)
-    clipped(RectF(0f, 0f, width, height), 12f) {
-      rect(RectF(0f, 0f, width, height), paper)
-      val cut = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR) }
-      val notchY = coverBottom + gap / 2
-      canvas.drawCircle(0f, notchY, 9f, cut)
-      canvas.drawCircle(width, notchY, 9f, cut)
-      line(14f, notchY, width - 14f, notchY, perf, 2f, floatArrayOf(5f, 5f))
-    }
-    frame(coverRect, ink, 2f)
-    cover(RectF(coverRect.left + 5f, coverRect.top + 5f, coverRect.right - 5f, coverRect.bottom - 5f), 0f, stamp, paper)
-    var y = label("ADMITE UNO · Nº 0142", infoLeft, pad, 9f, perf, font("CourierPrime-Bold", true), titleWidth, spacing = 0.2f)
-    y = label(state.title, infoLeft, y, 17f, ink, display, titleWidth)
-    label(state.artist, infoLeft, y, 12f, ink, font("CourierPrime-Bold", true), titleWidth)
-    ring(heartRect.centerX(), heartRect.centerY(), 15f, stamp, 2f)
-    heart(stamp, size = 15f)
-    progressBar(coverBottom - 20f, 6f, faded, ink, 3f)
-    times(coverBottom - 12f, 11f, blend(ink, perf, 0.5f), font("CourierPrime-Bold", true), prefix = "FUNCIÓN ")
-    buttons { r, kind ->
-      val play = kind == WidgetButton.PLAY
-      if (play) rect(r, stamp, 22f) else frame(r, ink, 2f, 22f)
-      centeredIcon(r, kind, if (play) paper else ink, if (play) 18f else 16f)
-    }
-  }
-
   private fun pixel() {
     val body = s("bg", background)
     val screen = s("screen", surfaceHigh)
@@ -693,54 +659,6 @@ internal class WidgetPainter(
       rect(r, if (play) pink else s("panel", surface))
       if (play) frame(r, ink, 2f) else frame(r, line, 1f)
       centeredIcon(r, kind, if (play) bg else if (kind == WidgetButton.SHUFFLE || kind == WidgetButton.REPEAT) sub else ink, if (play) 18f else 17f, doubled = true)
-    }
-  }
-
-  private fun manga() {
-    val ink = s("ink", text)
-    val panel = s("panel", surface)
-    rect(RectF(0f, 0f, width, height), background)
-    frame(RectF(0f, 0f, width, height), ink, 3f)
-    rect(coverRect, panel)
-    clipped(coverRect, 0f) {
-      val dots = paint(alpha(ink, 0.3f))
-      var y = coverRect.top + 3f
-      while (y < coverRect.bottom) {
-        var x = coverRect.left + 3f
-        while (x < coverRect.right) { canvas.drawCircle(x, y, 1.3f, dots); x += 6f }
-        y += 6f
-      }
-      val lines = alpha(ink, 0.45f)
-      line(coverRect.left, coverRect.top, coverRect.right, coverRect.bottom, lines, 1.4f)
-      line(coverRect.right, coverRect.top, coverRect.left, coverRect.bottom, lines, 1.4f)
-    }
-    val photo = RectF(coverRect.left + 12f, coverRect.top + 12f, coverRect.right - 12f, coverRect.bottom - 12f)
-    canvas.save()
-    canvas.rotate(-4f, photo.centerX(), photo.centerY())
-    rect(RectF(photo.left - 3f, photo.top - 3f, photo.right + 3f, photo.bottom + 3f), ink)
-    cover(photo, 0f, accent, panel)
-    canvas.restore()
-    frame(coverRect, ink, 3f)
-    val bubble = RectF(infoLeft, pad, infoRight, pad + 52f)
-    rect(bubble, panel, 16f)
-    frame(bubble, ink, 3f, 16f)
-    var y = label("¡" + state.title + "!", infoLeft + 10f, pad + 6f, 20f, ink, display, bubble.right - 38f - infoLeft - 10f, spacing = 0.04f)
-    label("— " + state.artist, infoLeft + 10f, y - 2f, 12f, s("sub", sub), font("ComicNeue-Regular", true), bubble.right - 38f - infoLeft - 10f)
-    heart(accent, RectF(bubble.right - 34f, bubble.centerY() - 16f, bubble.right - 2f, bubble.centerY() + 16f))
-    val barTop = coverBottom - 30f
-    rect(RectF(infoLeft, barTop, infoRight, barTop + 10f), panel)
-    rect(RectF(infoLeft, barTop, infoLeft + (infoRight - infoLeft) * state.progress, barTop + 10f), ink)
-    frame(RectF(infoLeft, barTop, infoRight, barTop + 10f), ink, 2f)
-    times(coverBottom - 17f, 13f, ink, display, prefix = "P. ", spacing = 0.06f)
-    buttons { r, kind ->
-      val play = kind == WidgetButton.PLAY
-      rect(r, if (play) accent else panel)
-      frame(r, ink, 3f)
-      if (play) {
-        label(if (state.playing) "¡PAUSA!" else "¡PLAY!", r.left, r.centerY() - 9f, 16f, onAccent, display, r.width(), spacing = 0.04f, center = true)
-      } else {
-        centeredIcon(r, kind, ink, if (kind == WidgetButton.SHUFFLE || kind == WidgetButton.REPEAT) 16f else 18f)
-      }
     }
   }
 
@@ -952,132 +870,6 @@ internal class WidgetPainter(
       } else {
         rect(r, s("note", paper))
         centeredIcon(r, kind, noteInk, if (kind == WidgetButton.SHUFFLE || kind == WidgetButton.REPEAT) 15f else 16f)
-      }
-    }
-  }
-
-  private fun bloques() {
-    val frameColor = s("frame", surface)
-    val frameDark = s("frameDark", darker(surface))
-    val board = s("board", background)
-    val empty = s("empty", surfaceHigh)
-    val panel = s("panel", surfaceHigh)
-    val ink = s("ink", text)
-    val pieces = listOf(s("p1", accent), s("p2", 0xFF5AD1FF.toInt()), s("p3", 0xFFFFD166.toInt()), s("p4", 0xFF8BE37A.toInt()), s("p5", 0xFFC58BFF.toInt()))
-    val onPiece = s("onP1", 0xFF120C10.toInt())
-    rect(RectF(0f, 0f, width, height), frameDark, 12f)
-    rect(RectF(0f, 0f, width, height - 4f), frameColor, 12f)
-    rect(coverRect, board, 4f)
-    val cell = (coverSize - 6f - 2f * 5) / 6
-    val filled = mapOf(2 to 1, 7 to 1, 8 to 1, 9 to 1, 24 to 2, 29 to 0, 30 to 2, 31 to 2, 32 to 4, 33 to 3, 34 to 0, 35 to 0)
-    for (index in 0 until 36) {
-      val x = coverRect.left + 3f + (index % 6) * (cell + 2f)
-      val y = coverRect.top + 3f + (index / 6) * (cell + 2f)
-      rect(RectF(x, y, x + cell, y + cell), filled[index]?.let { pieces[it] } ?: empty)
-    }
-    val art = RectF(coverRect.left + coverSize * 0.19f, coverRect.top + coverSize * 0.36f, coverRect.right - coverSize * 0.19f, coverRect.top + coverSize * 0.81f)
-    cover(art, 0f, pieces[1], onPiece)
-    frame(art, ink, 2f)
-    val titleBox = RectF(infoLeft, pad, heartRect.left - 6f, pad + 40f)
-    rect(titleBox, panel, 4f)
-    var y = label(state.title, titleBox.left + 8f, titleBox.top + 5f, 11f, ink, display, titleBox.width() - 16f, upper = true)
-    label(state.artist, titleBox.left + 8f, y, 12f, s("sub", sub), body, titleBox.width() - 16f)
-    val heartBox = RectF(heartRect.left, heartRect.top, heartRect.right, titleBox.bottom)
-    rect(heartBox, darker(pieces[0], 0.35f), 4f)
-    rect(RectF(heartBox.left, heartBox.top, heartBox.right, heartBox.bottom - 3f), pieces[0], 4f)
-    heart(onPiece, RectF(heartBox.left, heartBox.top, heartBox.right, heartBox.bottom - 3f), 15f)
-    val progressBox = RectF(infoLeft, coverBottom - 34f, infoRight, coverBottom)
-    rect(progressBox, panel, 4f)
-    val mono = display
-    label("FILAS ${(state.position / 30).toInt()}", progressBox.left + 8f, progressBox.top + 5f, 9f, s("sub", sub), mono)
-    val clock = formatTime(state.position) + " / " + formatTime(state.duration)
-    val clockWidth = textWidth(clock, 9f, mono)
-    label(clock, progressBox.right - 8f - clockWidth, progressBox.top + 5f, 9f, s("sub", sub), mono, clockWidth + 2f)
-    val count = 10
-    val each = (progressBox.width() - 16f - 2f * (count - 1)) / count
-    val lit = (state.progress * count + 0.5f).toInt()
-    for (index in 0 until count) {
-      val left = progressBox.left + 8f + index * (each + 2f)
-      rect(RectF(left, progressBox.bottom - 13f, left + each, progressBox.bottom - 5f), if (index < lit) pieces[3] else empty)
-    }
-    val colors = mapOf(
-      WidgetButton.SHUFFLE to pieces[4],
-      WidgetButton.PREVIOUS to pieces[1],
-      WidgetButton.PLAY to pieces[2],
-      WidgetButton.NEXT to pieces[1],
-      WidgetButton.REPEAT to pieces[3],
-    )
-    buttons { r, kind ->
-      val fill = colors.getValue(kind)
-      rect(r, darker(fill, 0.35f), 4f)
-      val face = RectF(r.left, r.top, r.right, r.bottom - 4f)
-      rect(face, fill, 4f)
-      centeredIcon(face, kind, onPiece, if (kind == WidgetButton.PLAY) 17f else 15f, sharp = true)
-    }
-  }
-
-  private fun poder() {
-    val sky = s("sky1", surface)
-    val orange = s("sky2", 0xFFC2410C.toInt())
-    val ground = s("ground", darker(surface))
-    val mesa = s("mesa", surfaceHigh)
-    val aura = s("aura", accent)
-    val spark = s("spark", 0xFFFFF2A8.toInt())
-    val outlineColor = s("outline", 0xFF1A0A14.toInt())
-    val panel = s("panel", surface)
-    val rock = s("rock", 0xFF7A4A2A.toInt())
-    val cloud = s("cloud", sub)
-    val scroll = s("scroll", 0xFFF6E7C8.toInt())
-    val ink = s("ink", text)
-    clipped(RectF(0f, 0f, width, height), 16f) {
-      rect(RectF(0f, 0f, width, height), sky)
-      val horizon = coverBottom + gap / 2
-      rect(RectF(0f, horizon, width, height), ground)
-      canvas.drawPath(Path().apply {
-        moveTo(0f, horizon + 2f); lineTo(40f, horizon - 4f); lineTo(90f, horizon + 4f); lineTo(150f, horizon - 6f)
-        lineTo(220f, horizon + 2f); lineTo(290f, horizon - 4f); lineTo(width, horizon + 2f); lineTo(width, height); lineTo(0f, height); close()
-      }, paint(mesa))
-      canvas.drawCircle(coverRect.centerX(), coverRect.centerY(), 78f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        shader = RadialGradient(coverRect.centerX(), coverRect.centerY(), 78f, intArrayOf(alpha(aura, 0.75f), alpha(orange, 0.35f), alpha(sky, 0f)), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
-      })
-      val dot = paint(spark)
-      listOf(18f to 16f, 120f to 10f, 116f to 116f).forEach { (x, y) -> canvas.drawCircle(x, y, 1.4f, dot) }
-      canvas.drawPath(Path().apply { moveTo(width - 24f, 30f); lineTo(width - 14f, 26f); lineTo(width - 6f, 32f); lineTo(width - 12f, 39f); lineTo(width - 22f, 38f); close() }, paint(rock))
-    }
-    val cx = coverRect.centerX()
-    val cy = coverRect.centerY()
-    val r = coverSize / 2 - 7f
-    canvas.drawCircle(cx, cy, r + 3f, paint(aura).apply { setShadowLayer(14f, 0f, 0f, aura) })
-    circleCover(cx, cy, r, s("gi", aura), outlineColor)
-    canvas.drawOval(RectF(cx - r * 0.66f, cy - r * 0.74f, cx - r * 0.02f, cy - r * 0.36f), paint(alpha(0xFFFFFFFF.toInt(), 0.35f)))
-    val power = (state.position * 50).toInt()
-    var y = label("NIVEL DE PODER " + String.format("%,d", power).replace(',', '.'), infoLeft, pad, 12f, aura, display, titleWidth, spacing = 0.15f)
-    y = label(state.title, infoLeft, y, 21f, ink, display, titleWidth, spacing = 0.04f)
-    label(state.artist, infoLeft, y - 2f, 13f, cloud, body, titleWidth)
-    circle(heartRect.centerX(), heartRect.centerY(), 16f, panel)
-    heart(aura, size = 15f)
-    val bar = RectF(infoLeft, coverBottom - 28f, infoRight, coverBottom - 18f)
-    rect(bar, s("barBack", panel), 5f)
-    clipped(bar, 5f) { rect(RectF(bar.left, bar.top, bar.left + bar.width() * state.progress, bar.bottom), aura) }
-    frame(bar, outlineColor, 2f, 5f)
-    times(coverBottom - 14f, 11f, cloud, body, prefix = "KI ")
-    buttons { rr, kind ->
-      when (kind) {
-        WidgetButton.PLAY -> {
-          canvas.drawRoundRect(rr, 22f, 22f, paint(aura).apply { setShadowLayer(10f, 0f, 0f, aura) })
-          frame(rr, outlineColor, 3f, 22f)
-          centeredIcon(rr, kind, c("onControl", outlineColor), 17f)
-        }
-        WidgetButton.SHUFFLE, WidgetButton.REPEAT -> {
-          rect(rr, panel, 10f)
-          centeredIcon(rr, kind, cloud, 15f)
-        }
-        else -> {
-          rect(rr, outlineColor, 10f)
-          val face = RectF(rr.left, rr.top, rr.right, rr.bottom - 3f)
-          rect(face, rock, 10f)
-          centeredIcon(face, kind, scroll, 16f)
-        }
       }
     }
   }
