@@ -143,6 +143,8 @@ internal class SoftwareEqualizerAudioProcessor : AudioProcessor {
     private var coefficients: Array<Coefficients> = emptyArray()
     private var preampGain = 1f
     private var filterStates: Array<Array<FilterState>> = emptyArray()
+    private var shortSamples = ShortArray(0)
+    private var floatSamples = FloatArray(0)
 
     override fun configure(inputAudioFormat: AudioFormat): AudioFormat {
         val supportedEncoding =
@@ -183,7 +185,7 @@ internal class SoftwareEqualizerAudioProcessor : AudioProcessor {
         inputBuffer.position(inputBuffer.limit())
         val settings = SoftwareEqualizer.snapshot()
         if (!settings.enabled || settings.bandGainsDb.all { it == 0f }) {
-            resetFilterStates()
+            if (cachedGainsDb.isNotEmpty()) resetFilterStates()
             passThrough(input)
             return
         }
@@ -196,31 +198,73 @@ internal class SoftwareEqualizerAudioProcessor : AudioProcessor {
         }
         prepareFilters(settings.bandGainsDb)
 
-        val output = replaceOutputBuffer(input.remaining())
-        var channelIndex = 0
-        while (input.hasRemaining()) {
-            val inputSample =
-                if (encoding == C.ENCODING_PCM_16BIT) {
-                    input.short / 32_768f
-                } else {
-                    input.float
-                }
-            var sample = (inputSample.takeIf(Float::isFinite) ?: 0f) * preampGain
-            for (bandIndex in coefficients.indices) {
-                sample = filterStates[channelIndex][bandIndex]
-                    .process(coefficients[bandIndex], sample)
-            }
-            sample = sample.coerceIn(-1f, 1f)
-            if (encoding == C.ENCODING_PCM_16BIT) {
-                output.putShort((sample * 32_767f).roundToInt().coerceIn(-32_768, 32_767).toShort())
-            } else {
-                output.putFloat(sample)
-            }
-            channelIndex = (channelIndex + 1) % channelCount
+        val byteCount = input.remaining()
+        val output = replaceOutputBuffer(byteCount)
+        if (encoding == C.ENCODING_PCM_16BIT) {
+            processPcm16(input, output, byteCount / Short.SIZE_BYTES)
+        } else {
+            processPcmFloat(input, output, byteCount / Float.SIZE_BYTES)
         }
+        // Typed buffer views have their own positions, so advance the parent.
+        output.position(byteCount)
         output.flip()
     }
 
+    // Transfer a whole buffer at once rather than individually accessing direct
+    // memory for each sample. Each channel has independent filter state; walking
+    // it in order removes the per-sample channel modulo and encoding branch.
+    private fun processPcm16(input: ByteBuffer, output: ByteBuffer, count: Int) {
+        if (shortSamples.size < count) shortSamples = ShortArray(count)
+        val samples = shortSamples
+        input.asShortBuffer().get(samples, 0, count)
+        val bands = coefficients
+        val gain = preampGain
+        for (channel in 0 until channelCount) {
+            val states = filterStates[channel]
+            var index = channel
+            while (index < count) {
+                // PCM16 is always finite; no boxed Float or finite check is needed.
+                val sample = filterSample((samples[index] / 32_768f) * gain, states, bands)
+                samples[index] = (sample.coerceIn(-1f, 1f) * 32_767f)
+                    .roundToInt().toShort()
+                index += channelCount
+            }
+        }
+        output.asShortBuffer().put(samples, 0, count)
+    }
+
+    private fun processPcmFloat(input: ByteBuffer, output: ByteBuffer, count: Int) {
+        if (floatSamples.size < count) floatSamples = FloatArray(count)
+        val samples = floatSamples
+        input.asFloatBuffer().get(samples, 0, count)
+        val bands = coefficients
+        val gain = preampGain
+        for (channel in 0 until channelCount) {
+            val states = filterStates[channel]
+            var index = channel
+            while (index < count) {
+                val value = samples[index]
+                val sample = filterSample((if (value.isFinite()) value else 0f) * gain, states, bands)
+                samples[index] = sample.coerceIn(-1f, 1f)
+                index += channelCount
+            }
+        }
+        output.asFloatBuffer().put(samples, 0, count)
+    }
+
+    // The five bands are fixed by the equalizer contract. Keep their order and
+    // eliminate a dynamic loop in the realtime PCM path.
+    private fun filterSample(
+        input: Float,
+        states: Array<FilterState>,
+        bands: Array<Coefficients>,
+    ): Float {
+        val low = states[0].process(bands[0], input)
+        val lowMid = states[1].process(bands[1], low)
+        val mid = states[2].process(bands[2], lowMid)
+        val highMid = states[3].process(bands[3], mid)
+        return states[4].process(bands[4], highMid)
+    }
     override fun queueEndOfStream() {
         inputEnded = true
     }
@@ -242,6 +286,8 @@ internal class SoftwareEqualizerAudioProcessor : AudioProcessor {
     override fun reset() {
         flush()
         reusableOutputBuffer = AudioProcessor.EMPTY_BUFFER
+        shortSamples = ShortArray(0)
+        floatSamples = FloatArray(0)
         configuredFormat = AudioFormat.NOT_SET
         sampleRateHz = 0
         channelCount = 0
