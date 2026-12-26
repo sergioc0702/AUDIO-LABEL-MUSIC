@@ -122,7 +122,10 @@ jobs:
             echo 'Expected official certificate is invalid or is the public debug certificate.' >&2
             exit 1
           fi
-          actual="$("$sdk/apksigner" verify --verbose --print-certs "$apk" | awk -F': ' '/certificate SHA-256 digest:/{print tolower($2)}' | sort -u)"
+          # Build tools 37 prefixes the certificate line with "V2 Signer:" (or a
+          # scheme-specific label), so parse the digest after the final label.
+          actual="$("$sdk/apksigner" verify --verbose --print-certs "$apk" | sed -nE 's/^.*certificate SHA-256 digest:[[:space:]]*([A-Fa-f0-9]{64})[[:space:]]*$/\1/p' | tr '[:upper:]' '[:lower:]' | sort -u)"
+          printf 'Pinned public certificate: %s\nAPK certificate: %s\n' "$expected" "$actual"
           [[ "$actual" == "$expected" ]] || { echo 'APK certificate does not match the configured official key.' >&2; exit 1; }
           badging="$("$sdk/aapt" dump badging "$apk")"
           grep -F "package: name='com.mymusicapp.player' versionCode='$VERSION_CODE' versionName='$VERSION'" <<< "$badging" > /dev/null
