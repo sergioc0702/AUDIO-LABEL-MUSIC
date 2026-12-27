@@ -42,7 +42,10 @@ import {
 import { formatTrackCount } from '../../utils/formatTrackCount';
 import { shuffleTracks } from '../../domain/shuffleQueue';
 import { sortTracks, type TrackSort } from '../../domain/sortTracks';
-import { getStoredPreference, storePreference } from '../../native/musicLibrary';
+import {
+  getStoredPreference,
+  storePreference,
+} from '../../native/musicLibrary';
 
 const filters: { id: LibraryFilter; label: string }[] = [
   { id: 'songs', label: 'Canciones' },
@@ -157,7 +160,21 @@ export function LibraryScreen() {
   return (
     <View style={[styles.screen, { paddingTop: insets.top + spacing.md }]}>
       <View style={styles.header}>
-        <Text style={type.display}>Biblioteca</Text>
+        <Text
+          style={[type.display, styles.libraryTitle]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+        >
+          Biblioteca
+        </Text>
+        {music.currentTrack && (
+          <IconButton
+            label="Ver cola de reproducción"
+            onPress={() => music.setQueueVisible(true)}
+          >
+            <ListMusic color={colors.text} size={24} />
+          </IconButton>
+        )}
         {filter === 'playlists' ? (
           <IconButton
             label="Crear lista de reproducción"
@@ -451,6 +468,7 @@ export function LibraryScreen() {
 const useStyles = createStyles(colors => ({
   songPane: { flex: 1, flexDirection: 'row' },
   screen: { flex: 1 },
+  libraryTitle: { flex: 1 },
   header: {
     alignItems: 'center',
     flexDirection: 'row',

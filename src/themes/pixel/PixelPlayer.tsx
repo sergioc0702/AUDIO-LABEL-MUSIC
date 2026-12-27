@@ -1,6 +1,7 @@
+import { ArtworkLyrics, UpNext } from '../../player/kit/IntegratedPlayer';
 import { PlayerBackdrop } from '../../player/appearance/PlayerBackdrop';
 import { useBlink } from '../../hooks/useBlink';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -30,7 +31,6 @@ import { Cover } from '../../ui/Cover';
 import { formatTime } from '../../utils/formatTime';
 import {
   DragHeader,
-  SeekArea,
   useTrackChange,
   usePlayerKit,
   type PlayerKit,
@@ -197,9 +197,8 @@ function GameScreen({
   const level = Math.max(1, kit.queueIndex + 1);
   const coinsTaken = Math.floor(kit.progress * COINS.length);
   return (
-    <SeekArea
-      kit={kit}
-      label="Pantalla de juego con un personaje que camina mientras suena la música"
+    <View
+      accessibilityLabel="Pantalla de juego con un personaje que camina mientras suena la música"
       style={[local.screen, { width, height, backgroundColor: screen }]}
     >
       <Scroller
@@ -226,6 +225,20 @@ function GameScreen({
         style={[local.hills, { bottom: groundH }]}
       >
         <Svg height={70} viewBox={`0 0 ${LAYER * 2} 70`} width={LAYER * 2}>
+          {colors.id === 'bosque-encantado' &&
+            [0, LAYER].map(offset => (
+              <G key={offset} transform={`translate(${offset} 0)`}>
+                {[10, 51, 98, 134, 177].map((x, i) => (
+                  <Path
+                    key={x}
+                    fill={s2}
+                    opacity={0.74}
+                    transform={`translate(${x} ${(i % 3) * 7})`}
+                    d="M0 68V45H-13V37H-8V29H-5V21H-2V13H4V21H7V29H10V37H15V45H5V68Z"
+                  />
+                ))}
+              </G>
+            ))}
           {[0, LAYER].map(offset => (
             <Path
               key={offset}
@@ -373,7 +386,8 @@ function GameScreen({
           </View>
         </Animated.View>
       ) : null}
-    </SeekArea>
+      <ArtworkLyrics />
+    </View>
   );
 }
 
@@ -451,94 +465,6 @@ function DpadKey({
 }
 
 /** Timer, speed, equalizer and the song menu, framed like a game menu. */
-function MoreOptions({
-  kit,
-  onClose,
-}: {
-  kit: PlayerKit;
-  onClose: () => void;
-}) {
-  const { colors } = useColors();
-  const local = useStyles();
-  const insets = useSafeAreaInsets();
-  const { screen, ink } = colors.skin;
-  const rows = [
-    {
-      key: 'sleep',
-      label: 'Temporizador',
-      value: kit.sleepOn ? kit.sleepCaption : 'Apagado',
-      onPress: kit.openSleep,
-    },
-    {
-      key: 'speed',
-      label: 'Velocidad',
-      value: `${kit.rate}×`,
-      onPress: kit.openSpeed,
-    },
-    {
-      key: 'eq',
-      label: 'Ecualizador',
-      value: kit.equalizerOn ? 'Activado' : 'Apagado',
-      onPress: kit.openEqualizer,
-    },
-    {
-      key: 'menu',
-      label: 'Más acciones de la canción',
-      value: '›',
-      onPress: kit.openMenu,
-    },
-  ];
-  return (
-    <View style={StyleSheet.absoluteFill}>
-      <Pressable
-        accessibilityLabel="Cerrar opciones"
-        accessibilityRole="button"
-        onPress={onClose}
-        style={[StyleSheet.absoluteFill, local.scrim]}
-      />
-      <View
-        style={[
-          local.panel,
-          {
-            bottom: insets.bottom + 24,
-            backgroundColor: screen,
-            boxShadow: `0 0 0 4px ${ink}, 0 0 0 8px ${screen}, 0 0 0 12px ${ink}`,
-          },
-        ]}
-      >
-        <View style={local.panelHead}>
-          <Text style={[local.panelTitle, { color: ink }]}>MÁS OPCIONES</Text>
-          <Pressable
-            accessibilityLabel="Cerrar opciones"
-            accessibilityRole="button"
-            onPress={onClose}
-            style={local.panelClose}
-          >
-            <Text style={[local.panelTitle, { color: ink }]}>X</Text>
-          </Pressable>
-        </View>
-        {rows.map(row => (
-          <Pressable
-            key={row.key}
-            accessibilityLabel={`${row.label}: ${row.value}`}
-            accessibilityRole="button"
-            onPress={() => {
-              onClose();
-              row.onPress();
-            }}
-            style={({ pressed }) => [local.panelRow, pressed && local.pressed]}
-          >
-            <Text style={[local.panelText, { color: ink }]}>▶ {row.label}</Text>
-            <Text style={[local.panelText, { color: ink }]}>{row.value}</Text>
-          </Pressable>
-        ))}
-      </View>
-    </View>
-  );
-}
-
-/* ───────── player ───────── */
-
 export function PixelPlayer({ covered, headerGesture, onClose }: SkinProps) {
   const kit = usePlayerKit({ covered });
   const { colors } = useColors();
@@ -546,11 +472,9 @@ export function PixelPlayer({ covered, headerGesture, onClose }: SkinProps) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const reduced = useReducedMotion();
-  const [more, setMore] = useState(false);
+
   const glow = useSharedValue(0.6);
-  useEffect(() => {
-    if (covered) setMore(false);
-  }, [covered]);
+
   useEffect(() => {
     if (kit.lively && !reduced) {
       glow.value = withRepeat(
@@ -676,9 +600,6 @@ export function PixelPlayer({ covered, headerGesture, onClose }: SkinProps) {
             <View style={local.controls}>
               {/* Each label sits right beside its own arrow. */}
               <View style={local.dpadArea}>
-                <Text style={[local.tagInline, { color: s.bodyInk }]}>
-                  COLA
-                </Text>
                 <View style={local.dpadRow}>
                   <Text
                     style={[
@@ -705,18 +626,6 @@ export function PixelPlayer({ covered, headerGesture, onClose }: SkinProps) {
                       ]}
                     />
                     <DpadKey
-                      label={`Abrir cola de reproducción con ${kit.queueCount} canciones`}
-                      onPress={kit.openQueue}
-                      path="M3 2h2v1h1v1h1v1H1V4h1V3h1z"
-                      style={local.keyUp}
-                    />
-                    <DpadKey
-                      label={`Abrir letras de ${track.title}`}
-                      onPress={kit.openLyrics}
-                      path="M1 3h6v1H6v1H5v1H3V5H2V4H1z"
-                      style={local.keyDown}
-                    />
-                    <DpadKey
                       disabled={moving}
                       label="Canción anterior"
                       onPress={kit.previous}
@@ -741,33 +650,10 @@ export function PixelPlayer({ covered, headerGesture, onClose }: SkinProps) {
                     SIG
                   </Text>
                 </View>
-                <Text style={[local.tagInline, { color: s.bodyInk }]}>
-                  LETRAS
-                </Text>
               </View>
 
               {/* A and B stay staggered like a handheld, with straight labels. */}
               <View style={local.abArea}>
-                <View style={[local.abItem, local.bItem]}>
-                  <Pressable
-                    accessibilityLabel="Más opciones: temporizador, velocidad, ecualizador y acciones"
-                    accessibilityRole="button"
-                    onPress={() => setMore(true)}
-                    style={({ pressed }) => [
-                      local.round,
-                      local.bButton,
-                      { backgroundColor: s.bBtn },
-                      pressed && local.sunk,
-                    ]}
-                  >
-                    <Text style={[local.roundText, { color: s.btnInk }]}>
-                      B
-                    </Text>
-                  </Pressable>
-                  <Text style={[local.tagInline, { color: s.bodyInk }]}>
-                    MÁS
-                  </Text>
-                </View>
                 <View style={local.abItem}>
                   <Pressable
                     accessibilityLabel={kit.isPlaying ? 'Pausar' : 'Reproducir'}
@@ -859,7 +745,20 @@ export function PixelPlayer({ covered, headerGesture, onClose }: SkinProps) {
         </View>
       </View>
 
-      {more ? <MoreOptions kit={kit} onClose={() => setMore(false)} /> : null}
+      <Pressable
+        accessibilityLabel="Más acciones de la canción"
+        accessibilityRole="button"
+        onPress={kit.openMenu}
+        style={{
+          position: 'absolute',
+          right: 20,
+          bottom: insets.bottom + 64,
+          padding: 10,
+        }}
+      >
+        <Text style={{ color: s.bodyInk }}>⋮</Text>
+      </Pressable>
+      <UpNext />
     </View>
   );
 }
@@ -901,7 +800,7 @@ const useStyles = createStyles(colors => {
       fontSize: 10,
       lineHeight: 16,
     },
-    stage: { flex: 1, justifyContent: 'space-evenly', paddingTop: 44 },
+    stage: { flex: 1, justifyContent: 'space-evenly', paddingTop: 32 },
     cartridge: {
       position: 'absolute',
       alignSelf: 'center',
@@ -931,8 +830,8 @@ const useStyles = createStyles(colors => {
       borderBottomRightRadius: 54,
       paddingHorizontal: 14,
       paddingTop: 16,
-      paddingBottom: 28,
-      gap: 22,
+      paddingBottom: 16,
+      gap: 12,
       boxShadow:
         'inset 0 3px 0 rgba(255,255,255,0.3), inset 0 -4px 0 rgba(0,0,0,0.18), 0 12px 24px rgba(0,0,0,0.25)',
     },
@@ -958,6 +857,7 @@ const useStyles = createStyles(colors => {
     led: { width: 8, height: 8, borderRadius: 4 },
     powerText: { fontFamily: vt, fontSize: 11 },
     screen: {
+      position: 'relative',
       overflow: 'hidden',
       boxShadow: 'inset 0 0 0 2px rgba(0,0,0,0.25)',
     },

@@ -4,18 +4,19 @@ import { findOnlineLyrics } from '../../services/lyricsSearch';
 import { storeLyrics } from '../../native/musicLibrary';
 import { useApp } from '../../state/AppContext';
 import { useColors } from '../../theme/theme';
-import { Button } from '../../ui/Buttons';
+import { FileUp, Search, Trash2, X } from 'lucide-react-native';
+import { IconButton } from '../../ui/Buttons';
 import { Tap } from '../../ui/Tap';
 import { currentLyricIndex, parseLrc } from '../../domain/lyrics';
-import { PlaybackPanel } from '../window/PlaybackPanel';
+
 import { usePlaybackProgress } from '../controls/PlaybackProgress';
 
 import { useStyles } from './sheetStyles';
 
 export function LyricsSheet() {
-  const { type } = useColors();
+  const { type, colors } = useColors();
   const styles = useStyles();
-  const { playerSheet, music } = useApp();
+  const { playerSheet, setPlayerSheet, music } = useApp();
   const { currentTrack, importTrackLyrics, getTrackLyrics, deleteTrackLyrics } =
     music;
   const [contents, setContents] = useState<string | null>(null);
@@ -68,6 +69,7 @@ export function LyricsSheet() {
         mounted = false;
       };
     }
+    setSearching(false);
     setLoading(true);
     setNotice(null);
     setContents(null);
@@ -119,62 +121,73 @@ export function LyricsSheet() {
   }
 
   return (
-    <PlaybackPanel
-      scroll={false}
-      subtitle={currentTrack?.artist}
-      title={currentTrack?.title ?? 'Letras'}
-    >
+    <>
+      <View style={styles.lyricsActions}>
+        <IconButton
+          label="Cerrar letras"
+          onPress={() => setPlayerSheet(null)}
+          style={styles.lyricButton}
+        >
+          <X size={18} color={colors.text} />
+        </IconButton>
+        <IconButton
+          label="Buscar letras en internet"
+          disabled={searching || !currentTrack}
+          onPress={searchOnline}
+          style={styles.lyricButton}
+        >
+          <Search size={17} color={colors.text} />
+        </IconButton>
+        <IconButton
+          label="Importar archivo LRC"
+          onPress={chooseLyrics}
+          style={styles.lyricButton}
+        >
+          <FileUp size={17} color={colors.text} />
+        </IconButton>
+        {contents && currentTrack && (
+          <IconButton
+            label="Eliminar letras"
+            onPress={async () => {
+              if (
+                (await deleteTrackLyrics(currentTrack.id)) &&
+                liveTrackId.current === currentTrack.id
+              )
+                setContents(null);
+            }}
+            style={styles.lyricButton}
+          >
+            <Trash2 size={16} color={colors.danger} />
+          </IconButton>
+        )}
+      </View>
       {loading ? (
-        <Text style={[type.secondary, styles.lyricsMessage]}>
-          Cargando letras…
-        </Text>
+        <ScrollView>
+          <Text style={[type.secondary, styles.lyricsMessage]}>
+            Cargando letras…
+          </Text>
+        </ScrollView>
       ) : searching && !contents ? (
-        <Text style={[type.secondary, styles.lyricsMessage]}>
-          Buscando letras en internet…
-        </Text>
+        <ScrollView>
+          <Text style={[type.secondary, styles.lyricsMessage]}>
+            Buscando letras en internet…
+          </Text>
+        </ScrollView>
       ) : lines.length > 0 ? (
         <SyncedLyrics lines={lines} />
       ) : plain ? (
         <PlainLyrics text={plain} />
       ) : (
-        <Text
-          accessibilityRole={notice ? 'alert' : undefined}
-          style={[type.secondary, styles.lyricsMessage]}
-        >
-          {notice ?? 'Aún no hay letras para esta canción.'}
-        </Text>
+        <ScrollView>
+          <Text
+            accessibilityRole={notice ? 'alert' : undefined}
+            style={[type.secondary, styles.lyricsMessage]}
+          >
+            {notice ?? 'Aún no hay letras para esta canción.'}
+          </Text>
+        </ScrollView>
       )}
-      {plain ? (
-        <Text style={[type.caption, styles.lyricsNote]}>
-          Esta letra no trae tiempos, así que no avanza con la música.
-        </Text>
-      ) : null}
-      <View style={styles.lyricsActions}>
-        <Button
-          disabled={searching || !currentTrack}
-          label={searching ? 'Buscando…' : 'Buscar letras en internet'}
-          multiline
-          onPress={searchOnline}
-          variant="tonal"
-        />
-        <Button
-          label="Importar archivo LRC"
-          multiline
-          onPress={chooseLyrics}
-          variant="tonal"
-        />
-        {contents && currentTrack ? (
-          <Button
-            label="Eliminar letras"
-            multiline
-            onPress={async () => {
-              if (await deleteTrackLyrics(currentTrack.id)) setContents(null);
-            }}
-            variant="tonal"
-          />
-        ) : null}
-      </View>
-    </PlaybackPanel>
+    </>
   );
 }
 
@@ -247,11 +260,20 @@ function SyncedLyrics({ lines }: { lines: ReturnType<typeof parseLrc> }) {
 }
 
 function PlainLyrics({ text }: { text: string }) {
+  const { setPlayerSheet } = useApp();
   const { type } = useColors();
   const styles = useStyles();
   return (
     <ScrollView contentContainerStyle={styles.lyricsLines}>
-      <Text style={[type.body, styles.lyricLine]}>{text}</Text>
+      <Text
+        onPress={() => setPlayerSheet(null)}
+        style={[type.body, styles.lyricLine]}
+      >
+        {text}
+      </Text>
+      <Text style={type.caption}>
+        Esta letra no trae tiempos, así que no avanza con la música.
+      </Text>
     </ScrollView>
   );
 }

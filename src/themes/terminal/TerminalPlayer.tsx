@@ -1,4 +1,8 @@
-import { PlayerBackdrop, PlayerArtwork } from '../../player/appearance/PlayerBackdrop';
+import { ArtworkLyrics, UpNext } from '../../player/kit/IntegratedPlayer';
+import {
+  PlayerBackdrop,
+  PlayerArtwork,
+} from '../../player/appearance/PlayerBackdrop';
 import { useBlink } from '../../hooks/useBlink';
 import {
   memo,
@@ -24,13 +28,10 @@ import Animated, {
 } from 'react-native-reanimated';
 import {
   ChevronDown,
-  FileText,
   Heart,
-  ListMusic,
   Repeat,
   Repeat1,
   Shuffle,
-  X,
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, Path, Pattern, Rect } from 'react-native-svg';
@@ -44,7 +45,6 @@ import {
   SeekArea,
   useTrackChange,
   usePlayerKit,
-  type PlayerKit,
   type SkinProps,
 } from '../../player/kit/playerKit';
 
@@ -296,95 +296,6 @@ function Command({
   );
 }
 
-/** Timer, speed, equalizer and the song menu, kept out of the way. */
-function MoreOptions({
-  kit,
-  onClose,
-}: {
-  kit: PlayerKit;
-  onClose: () => void;
-}) {
-  const { colors } = useColors();
-  const styles = useStyles();
-  const insets = useSafeAreaInsets();
-  const rows = [
-    {
-      key: 'sleep',
-      label: 'Temporizador',
-      value: kit.sleepOn ? kit.sleepCaption : 'Apagado',
-      onPress: kit.openSleep,
-    },
-    {
-      key: 'speed',
-      label: 'Velocidad',
-      value: `${kit.rate}×`,
-      onPress: kit.openSpeed,
-    },
-    {
-      key: 'eq',
-      label: 'Ecualizador',
-      value: kit.equalizerOn ? 'Activado' : 'Apagado',
-      onPress: kit.openEqualizer,
-    },
-    {
-      key: 'menu',
-      label: 'Más acciones de la canción',
-      value: '›',
-      onPress: kit.openMenu,
-    },
-  ];
-  return (
-    <View style={StyleSheet.absoluteFill}>
-      <Pressable
-        accessibilityLabel="Cerrar opciones"
-        accessibilityRole="button"
-        onPress={onClose}
-        style={[StyleSheet.absoluteFill, styles.scrim]}
-      />
-      <View style={[styles.panel, { bottom: insets.bottom + 16 }]}>
-        <View style={styles.panelHead}>
-          <Text style={styles.panelTitle}>más opciones</Text>
-          <Pressable
-            accessibilityLabel="Cerrar opciones"
-            accessibilityRole="button"
-            onPress={onClose}
-            style={styles.panelClose}
-          >
-            <X
-              color={colors.skin.bandInk ?? colors.background}
-              size={22}
-              strokeWidth={3}
-            />
-          </Pressable>
-        </View>
-        {rows.map(row => (
-          <Pressable
-            key={row.key}
-            accessibilityLabel={`${row.label}: ${row.value}`}
-            accessibilityRole="button"
-            onPress={() => {
-              onClose();
-              row.onPress();
-            }}
-            style={({ pressed }) => [
-              styles.panelRow,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Text style={styles.panelLabel}>
-              <Text style={{ color: colors.skin.cmd }}>$ </Text>
-              {row.label.toLowerCase()}
-            </Text>
-            <Text style={[styles.panelLabel, { color: colors.skin.cmd }]}>
-              {row.value}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-    </View>
-  );
-}
-
 /* ───────── player ───────── */
 
 export function TerminalPlayer({ covered, headerGesture, onClose }: SkinProps) {
@@ -395,7 +306,6 @@ export function TerminalPlayer({ covered, headerGesture, onClose }: SkinProps) {
   const { width, height } = useWindowDimensions();
   const trackId = kit.track?.id;
   const trackTitle = kit.track?.title;
-  const [more, setMore] = useState(false);
   const [log, setLog] = useState<string[]>(['[ok] biblioteca local lista']);
   // Dark parts of the cover use the darker theme color, so a light theme
   // still shows the picture the right way round.
@@ -419,9 +329,6 @@ export function TerminalPlayer({ covered, headerGesture, onClose }: SkinProps) {
         : '> sin canción',
     );
   }, [kit.isPlaying, say, trackId, trackTitle]);
-  useEffect(() => {
-    if (covered) setMore(false);
-  }, [covered]);
 
   if (!kit.track) return null;
   const track = kit.track;
@@ -448,8 +355,6 @@ export function TerminalPlayer({ covered, headerGesture, onClose }: SkinProps) {
     ['pista', `${two(kit.queueIndex + 1)}/${two(kit.queueCount)}`],
     ['dura ', formatTime(kit.duration || track.duration)],
     ['año  ', track.year ? String(track.year) : '—'],
-    ['vel  ', `${kit.rate}×`],
-    ['eq   ', onoff(kit.equalizerOn)],
     ['mezc ', onoff(kit.shuffle)],
   ];
   const swatches = [
@@ -476,7 +381,13 @@ export function TerminalPlayer({ covered, headerGesture, onClose }: SkinProps) {
         >
           <ChevronDown color={ink} size={26} strokeWidth={3} />
         </Pressable>
-        <Text numberOfLines={1} style={[styles.bandTitle, { color: ink }]}>
+        <Text
+          onPress={kit.openMenu}
+          accessibilityRole="button"
+          accessibilityLabel="Más acciones de la canción"
+          numberOfLines={1}
+          style={[styles.bandTitle, { color: ink }]}
+        >
           mimusica — tty1
         </Text>
         <Pressable
@@ -511,15 +422,24 @@ export function TerminalPlayer({ covered, headerGesture, onClose }: SkinProps) {
         </Text>
 
         <View style={styles.fetch}>
-          <CoverArt
-            color={colors.text}
-            cursor={cmd}
-            dim={dim}
-            failed={cover.failed}
-            playing={kit.lively}
-            size={coverSize}
-            uri={cover.uri}
-          />
+          <View
+            style={{
+              width: coverSize,
+              height: coverSize,
+              position: 'relative',
+            }}
+          >
+            <CoverArt
+              color={colors.text}
+              cursor={cmd}
+              dim={dim}
+              failed={cover.failed}
+              playing={kit.lively}
+              size={coverSize}
+              uri={cover.uri}
+            />
+            <ArtworkLyrics />
+          </View>
           <View style={styles.facts}>
             <Text numberOfLines={1} style={[styles.fact, { color: cmd }]}>
               pista@mimusica
@@ -592,18 +512,6 @@ export function TerminalPlayer({ covered, headerGesture, onClose }: SkinProps) {
 
         <View style={styles.commands}>
           <Command
-            Icon={ListMusic}
-            caption="cola"
-            label={`Abrir cola de reproducción con ${kit.queueCount} canciones`}
-            onPress={kit.openQueue}
-          />
-          <Command
-            Icon={FileText}
-            caption="letras"
-            label={`Abrir letras de ${track.title}`}
-            onPress={kit.openLyrics}
-          />
-          <Command
             Icon={Shuffle}
             active={kit.shuffle}
             caption="mezcla"
@@ -624,12 +532,6 @@ export function TerminalPlayer({ covered, headerGesture, onClose }: SkinProps) {
               say('$ repeat --next');
               kit.cycleRepeat();
             }}
-          />
-          <Command
-            active={more}
-            caption="más…"
-            label="Más opciones: temporizador, velocidad, ecualizador y acciones"
-            onPress={() => setMore(true)}
           />
         </View>
 
@@ -695,9 +597,8 @@ export function TerminalPlayer({ covered, headerGesture, onClose }: SkinProps) {
             </Svg>
           </Pressable>
         </View>
+        <UpNext />
       </View>
-
-      {more ? <MoreOptions kit={kit} onClose={() => setMore(false)} /> : null}
     </View>
   );
 }

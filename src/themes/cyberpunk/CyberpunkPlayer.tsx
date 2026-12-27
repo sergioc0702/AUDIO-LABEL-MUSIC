@@ -1,4 +1,8 @@
-import { PlayerBackdrop, PlayerArtwork } from '../../player/appearance/PlayerBackdrop';
+import { ArtworkLyrics, UpNext } from '../../player/kit/IntegratedPlayer';
+import {
+  PlayerBackdrop,
+  PlayerArtwork,
+} from '../../player/appearance/PlayerBackdrop';
 import { useMemo, useState, type ReactNode } from 'react';
 import {
   Pressable,
@@ -219,6 +223,29 @@ function Highway({
         <Rect fill={s.bg} height={height} width={width} />
         <Rect fill="url(#rn-sky)" height={sky} width={width} />
         <Path d={skyline} fill={s.city} />
+        {Array.from({ length: 38 }, (_, i) => (
+          <Rect
+            key={`window-${i}`}
+            x={(i * 47) % width}
+            y={vy - 18 - (i % 4) * 12}
+            width={3}
+            height={5}
+            fill={i % 3 === 0 ? s.hot : s.hud}
+            opacity={0.35}
+          />
+        ))}
+        {Array.from({ length: 14 }, (_, i) => (
+          <Line
+            key={`rain-${i}`}
+            x1={(i * 71) % width}
+            y1={vy + 20 + (i % 5) * 30}
+            x2={((i * 71) % width) - 6}
+            y2={vy + 34 + (i % 5) * 30}
+            stroke={s.hud}
+            strokeWidth={1}
+            opacity={0.25}
+          />
+        ))}
         {lights.map(l => (
           <Rect key={l.key} fill={l.c} height={2} width={2} x={l.x} y={l.y} />
         ))}
@@ -343,7 +370,7 @@ function Billboard({
         accessibilityLabel={`Portada de ${kit.track?.title ?? ''}`}
         accessibilityHint="Desliza para cambiar de canción o toca dos veces para pausar"
         accessibilityRole="image"
-        accessible
+        accessible={false}
         collapsable={false}
         style={[{ width: size, height: size + 30 }, approach]}
       >
@@ -397,6 +424,7 @@ function Billboard({
               glitch,
             ]}
           />
+          <ArtworkLyrics />
         </View>
         <Animated.View
           pointerEvents="none"
@@ -678,84 +706,6 @@ function Speedometer({ kit, width }: { kit: PlayerKit; width: number }) {
   );
 }
 
-/** Timer, speed, equalizer and the song menu. */
-function Settings({ kit, onClose }: { kit: PlayerKit; onClose: () => void }) {
-  const { colors } = useColors();
-  const s = colors.skin;
-  const insets = useSafeAreaInsets();
-  const rows = [
-    {
-      key: 'sleep',
-      label: 'Temporizador',
-      value: kit.sleepOn ? kit.sleepCaption : 'Apagado',
-      onPress: kit.openSleep,
-    },
-    {
-      key: 'speed',
-      label: 'Velocidad',
-      value: `${kit.rate}×`,
-      onPress: kit.openSpeed,
-    },
-    {
-      key: 'eq',
-      label: 'Ecualizador',
-      value: kit.equalizerOn ? 'Activado' : 'Apagado',
-      onPress: kit.openEqualizer,
-    },
-    {
-      key: 'menu',
-      label: 'Más acciones de la canción',
-      value: '›',
-      onPress: kit.openMenu,
-    },
-  ];
-  return (
-    <View style={StyleSheet.absoluteFill}>
-      <Pressable
-        accessibilityLabel="Cerrar opciones"
-        accessibilityRole="button"
-        onPress={onClose}
-        style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]}
-      />
-      <View
-        style={[
-          styles.sheet,
-          {
-            bottom: insets.bottom + 16,
-            backgroundColor: s.dash,
-            borderColor: s.hud,
-            boxShadow: `0 0 24px ${s.hud}`,
-          },
-        ]}
-      >
-        <View style={styles.sheetHead}>
-          <Text style={[styles.sheetKanji, KANJI, { color: s.hud }]}>設定</Text>
-          <Text style={[styles.sheetTitle, { color: s.ink }]}>AJUSTES</Text>
-        </View>
-        {rows.map(row => (
-          <Pressable
-            key={row.key}
-            accessibilityLabel={`${row.label}: ${row.value}`}
-            accessibilityRole="button"
-            onPress={() => {
-              onClose();
-              row.onPress();
-            }}
-            style={[styles.sheetRow, { borderTopColor: s.post }]}
-          >
-            <Text style={[styles.sheetLabel, { color: s.ink }]}>
-              {row.label}
-            </Text>
-            <Text style={[styles.sheetValue, { color: s.hud }]}>
-              {row.value.toUpperCase()}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-    </View>
-  );
-}
-
 function RoundKey({
   label,
   disabled,
@@ -846,7 +796,6 @@ export function CyberpunkPlayer({
   const { width, height } = useWindowDimensions();
   const { colors } = useColors();
   const insets = useSafeAreaInsets();
-  const [more, setMore] = useState(false);
   const dir = useSharedValue(1);
 
   if (!kit.track) return null;
@@ -985,9 +934,9 @@ export function CyberpunkPlayer({
           </Svg>
         </Pressable>
         <Pressable
-          accessibilityLabel="Más opciones: temporizador, velocidad, ecualizador y acciones"
+          accessibilityLabel="Más acciones de la canción"
           accessibilityRole="button"
-          onPress={() => setMore(true)}
+          onPress={kit.openMenu}
           style={styles.headerButton}
         >
           <Svg fill="none" height={22} viewBox="0 0 24 24" width={22}>
@@ -1167,35 +1116,16 @@ export function CyberpunkPlayer({
         </Pressable>
       </View>
       <View
-        style={[styles.centerRow, styles.pills, { top: insets.top + y(758) }]}
+        style={{
+          position: 'absolute',
+          left: 88,
+          right: 88,
+          bottom: insets.bottom,
+          height: 56,
+        }}
       >
-        <Pressable
-          accessibilityLabel={`Abrir cola de reproducción con ${kit.queueCount} canciones`}
-          accessibilityRole="button"
-          onPress={kit.openQueue}
-          style={[
-            styles.pill,
-            { backgroundColor: s.glass, borderColor: s.hud },
-          ]}
-        >
-          <Text style={[styles.pillKanji, KANJI, { color: s.hud }]}>列</Text>
-          <Text style={[styles.pillText, { color: s.ink }]}>Cola</Text>
-        </Pressable>
-        <Pressable
-          accessibilityLabel={`Abrir letras de ${kit.track.title}`}
-          accessibilityRole="button"
-          onPress={kit.openLyrics}
-          style={[
-            styles.pill,
-            { backgroundColor: s.glass, borderColor: s.hud },
-          ]}
-        >
-          <Text style={[styles.pillKanji, KANJI, { color: s.hud }]}>詞</Text>
-          <Text style={[styles.pillText, { color: s.ink }]}>Letras</Text>
-        </Pressable>
+        <UpNext />
       </View>
-
-      {more ? <Settings kit={kit} onClose={() => setMore(false)} /> : null}
     </View>
   );
 }

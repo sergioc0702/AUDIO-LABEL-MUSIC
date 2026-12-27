@@ -51,26 +51,16 @@ export const useStyles = createStyles(colors => ({
   presetSelected: { backgroundColor: colors.text },
   presetSelectedText: { color: colors.background },
   bands: { flexDirection: 'row', flexWrap: 'wrap', paddingBottom: spacing.md },
-  lyricsMessage: {
-    flex: 1,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.xl,
-  },
-  lyricsLines: {
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-  },
+  lyricsMessage: { padding: spacing.sm, textAlign: 'center' },
+  lyricsLines: { gap: spacing.sm, padding: spacing.sm },
   lyricLine: { textAlign: 'center' },
-  lyricsNote: {
-    color: colors.textSecondary,
-    paddingHorizontal: spacing.lg,
-    textAlign: 'center',
-  },
-  lyricsActions: {
-    gap: spacing.xs,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
+  lyricsActions: { flexDirection: 'row', justifyContent: 'space-evenly' },
+  lyricButton: {
+    width: 44,
+    height: 40,
+    minWidth: 0,
+    flexShrink: 1,
+    padding: 0,
   },
   queueActions: {
     flexDirection: 'row',

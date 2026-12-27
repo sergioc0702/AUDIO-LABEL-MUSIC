@@ -1,4 +1,8 @@
-import { PlayerBackdrop, PlayerArtwork } from '../../player/appearance/PlayerBackdrop';
+import { ArtworkLyrics, UpNext } from '../../player/kit/IntegratedPlayer';
+import {
+  PlayerBackdrop,
+  PlayerArtwork,
+} from '../../player/appearance/PlayerBackdrop';
 /**
  * Terror: a dark abandoned room lit only by a flashlight that sweeps the room
  * on its own while the music plays. Something comes closer while the song plays, but only while the
@@ -478,7 +482,7 @@ function Polaroid({
     <Animated.View
       accessibilityLabel={`Portada de ${kit.track?.title ?? ''}`}
       accessibilityRole="image"
-      accessible
+      accessible={false}
       style={[
         styles.polaroid,
         {
@@ -514,6 +518,7 @@ function Polaroid({
           </Svg>
         </Animated.View>
       </View>
+      <ArtworkLyrics />
       <Marquee
         clock={clock}
         style={[styles.photoTitle, { color: s.paperInk }]}
@@ -575,78 +580,6 @@ function Note({
   );
 }
 
-/** Timer, speed, equalizer and the song menu. */
-function MoreSheet({ kit, onClose }: { kit: PlayerKit; onClose: () => void }) {
-  const { colors } = useColors();
-  const s = colors.skin;
-  const insets = useSafeAreaInsets();
-  const rows = [
-    {
-      key: 'sleep',
-      label: 'Temporizador',
-      value: kit.sleepOn ? kit.sleepCaption : 'Apagado',
-      onPress: kit.openSleep,
-    },
-    {
-      key: 'speed',
-      label: 'Velocidad',
-      value: `${kit.rate}×`,
-      onPress: kit.openSpeed,
-    },
-    {
-      key: 'eq',
-      label: 'Ecualizador',
-      value: kit.equalizerOn ? 'Activado' : 'Apagado',
-      onPress: kit.openEqualizer,
-    },
-    {
-      key: 'menu',
-      label: 'Más acciones de la canción',
-      value: '›',
-      onPress: kit.openMenu,
-    },
-  ];
-  return (
-    <View style={StyleSheet.absoluteFill}>
-      <Pressable
-        accessibilityLabel="Cerrar opciones"
-        accessibilityRole="button"
-        onPress={onClose}
-        style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]}
-      />
-      <View
-        style={[
-          styles.sheet,
-          { bottom: insets.bottom + 16, backgroundColor: s.note },
-        ]}
-      >
-        <Text style={[styles.sheetTitle, { color: s.noteInk }]}>
-          Notas del cuaderno
-        </Text>
-        {rows.map(row => (
-          <Pressable
-            key={row.key}
-            accessibilityLabel={`${row.label}: ${row.value}`}
-            accessibilityRole="button"
-            onPress={() => {
-              onClose();
-              row.onPress();
-            }}
-            style={[styles.sheetRow, { borderTopColor: s.noteInk }]}
-          >
-            <Text style={[styles.sheetLabel, { color: s.noteInk }]}>
-              {row.label}
-            </Text>
-            <Text style={[styles.sheetValue, { color: s.noteInk }]}>
-              {row.value}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-    </View>
-  );
-}
-
 export function TerrorPlayer({ covered, headerGesture, onClose }: SkinProps) {
   const kit = usePlayerKit({ covered });
   const clock = useSceneClock(kit, {
@@ -657,9 +590,8 @@ export function TerrorPlayer({ covered, headerGesture, onClose }: SkinProps) {
   const { width, height } = useWindowDimensions();
   const { colors } = useColors();
   const insets = useSafeAreaInsets();
-  const [more, setMore] = useState(false);
 
-  const H = height - insets.top - insets.bottom;
+  const H = height - insets.top - insets.bottom - 56;
   const scale: Scale = { sx: width / PW, sy: H / PH, k: width / PW };
   const { sx, sy, k } = scale;
   const x = (v: number) => v * sx;
@@ -809,7 +741,7 @@ export function TerrorPlayer({ covered, headerGesture, onClose }: SkinProps) {
     >
       <PlayerBackdrop />
       <View style={[styles.stage, { top: insets.top, height: H }]}>
-        {/* The room, the polaroid and it: they breathe and shake together. */}
+        {/* Keep artwork and lyrics readable outside the moving light. */}
         <Animated.View
           onLayout={clock.onLayout}
           style={[StyleSheet.absoluteFill, camera]}
@@ -829,7 +761,6 @@ export function TerrorPlayer({ covered, headerGesture, onClose }: SkinProps) {
           >
             {written}
           </Text>
-          <Polaroid clock={clock} kit={kit} near={near} scale={scale} />
           <Creature near={near} scale={scale} />
         </Animated.View>
 
@@ -842,6 +773,7 @@ export function TerrorPlayer({ covered, headerGesture, onClose }: SkinProps) {
           k={k}
           width={width}
         />
+        <Polaroid clock={clock} kit={kit} near={near} scale={scale} />
         <DarkEyes near={near} scale={scale} />
         <Animated.View
           pointerEvents="none"
@@ -933,14 +865,14 @@ export function TerrorPlayer({ covered, headerGesture, onClose }: SkinProps) {
         {/* The flashlight in your hand: the controls. */}
         <View
           pointerEvents="none"
-          style={[styles.torch, { top: y(610), width: 132, marginLeft: -66 }]}
+          style={[styles.torch, { top: H - 190, width: 132, marginLeft: -66 }]}
         />
         <View
           pointerEvents="none"
           style={[
             styles.lens,
             {
-              top: y(596),
+              top: H - 204,
               width: 156,
               marginLeft: -78,
               boxShadow: kit.isPlaying
@@ -949,7 +881,7 @@ export function TerrorPlayer({ covered, headerGesture, onClose }: SkinProps) {
             },
           ]}
         />
-        <View style={[styles.batteryBox, { top: y(632) }]}>
+        <View style={[styles.batteryBox, { top: H - 171 }]}>
           <SeekArea kit={kit} style={styles.battery}>
             <View pointerEvents="none" style={styles.batteryHead}>
               <Text style={[styles.mono, { color: s.sub }]}>BATERÍA</Text>
@@ -982,7 +914,7 @@ export function TerrorPlayer({ covered, headerGesture, onClose }: SkinProps) {
             </View>
           </SeekArea>
         </View>
-        <Text style={[styles.time, { top: y(680), color: s.sub }]}>
+        <Text style={[styles.time, { top: H - 125, color: s.sub }]}>
           {formatTime(kit.position)} / {formatTime(kit.duration)}
         </Text>
         <Pressable
@@ -992,7 +924,7 @@ export function TerrorPlayer({ covered, headerGesture, onClose }: SkinProps) {
           onPress={kit.previous}
           style={({ pressed }) => [
             styles.rubber,
-            { top: y(706), marginLeft: -60, opacity: pressed ? 0.7 : 1 },
+            { top: H - 104, marginLeft: -60, opacity: pressed ? 0.7 : 1 },
           ]}
         >
           <Svg height={16} viewBox="0 0 30 22" width={20}>
@@ -1009,7 +941,7 @@ export function TerrorPlayer({ covered, headerGesture, onClose }: SkinProps) {
           onPress={kit.next}
           style={({ pressed }) => [
             styles.rubber,
-            { top: y(706), marginLeft: 16, opacity: pressed ? 0.7 : 1 },
+            { top: H - 104, marginLeft: 16, opacity: pressed ? 0.7 : 1 },
           ]}
         >
           <Svg height={16} viewBox="0 0 30 22" width={20}>
@@ -1027,7 +959,7 @@ export function TerrorPlayer({ covered, headerGesture, onClose }: SkinProps) {
           style={({ pressed }) => [
             styles.power,
             {
-              top: y(760),
+              top: H - 56,
               backgroundColor: s.power,
               boxShadow: kit.isPlaying ? `0 0 12px ${s.power}` : 'none',
               transform: [{ scale: pressed ? 0.94 : 1 }],
@@ -1046,21 +978,12 @@ export function TerrorPlayer({ covered, headerGesture, onClose }: SkinProps) {
 
         {/* Paper notes on the floor: the other tools. */}
         <Note
-          caption="Cola"
-          label={`Abrir cola de reproducción con ${kit.queueCount} canciones`}
-          onPress={kit.openQueue}
-          rotate={-6}
-          style={{ left: x(14), top: y(620) }}
-        >
-          {icon('M4 6h12M4 12h12M4 18h8M18 18V9l3-1', s.noteInk)}
-        </Note>
-        <Note
           caption="Mezcla"
           label={kit.shuffle ? 'Desactivar mezcla' : 'Activar mezcla'}
           on={kit.shuffle}
           onPress={kit.toggleShuffle}
           rotate={4}
-          style={{ left: x(14), top: y(688) }}
+          style={{ left: x(14), top: H - 103 }}
         >
           {icon(
             'M3 6h4l10 12h4M3 18h4l3-3.6M14 9.6L17 6h4M18 3l3 3-3 3M18 15l3 3-3 3',
@@ -1068,21 +991,12 @@ export function TerrorPlayer({ covered, headerGesture, onClose }: SkinProps) {
           )}
         </Note>
         <Note
-          caption="Letras"
-          label={`Abrir letras de ${kit.track.title}`}
-          onPress={kit.openLyrics}
-          rotate={5}
-          style={{ right: x(14), top: y(620) }}
-        >
-          {icon('M5 4h10l4 4v12H5zM9 11h6M9 15h4', s.noteInk)}
-        </Note>
-        <Note
           caption={repeatOne ? 'Una vez' : 'Repetir'}
           label={kit.repeatLabel}
           on={kit.repeatOn}
           onPress={kit.cycleRepeat}
           rotate={-4}
-          style={{ right: x(14), top: y(688) }}
+          style={{ right: x(14), top: H - 103 }}
         >
           {icon(
             'M4 11V9a3 3 0 0 1 3-3h11M15 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H6M9 21l-3-3 3-3',
@@ -1134,9 +1048,9 @@ export function TerrorPlayer({ covered, headerGesture, onClose }: SkinProps) {
           </Svg>
         </Pressable>
         <Pressable
-          accessibilityLabel="Más opciones: temporizador, velocidad, ecualizador y acciones"
+          accessibilityLabel="Más acciones de la canción"
           accessibilityRole="button"
-          onPress={() => setMore(true)}
+          onPress={kit.openMenu}
           style={styles.headerButton}
         >
           <Svg height={22} viewBox="0 0 24 24" width={22}>
@@ -1147,7 +1061,16 @@ export function TerrorPlayer({ covered, headerGesture, onClose }: SkinProps) {
         </Pressable>
       </DragHeader>
 
-      {more ? <MoreSheet kit={kit} onClose={() => setMore(false)} /> : null}
+      <View
+        style={{
+          position: 'absolute',
+          left: 14,
+          right: 14,
+          bottom: insets.bottom,
+        }}
+      >
+        <UpNext />
+      </View>
     </View>
   );
 }

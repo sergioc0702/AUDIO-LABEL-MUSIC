@@ -11,19 +11,14 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import {
-  Captions,
   ChevronDown,
-  Gauge,
   Heart,
-  ListMusic,
-  Moon,
   MoreVertical,
   Repeat,
   Repeat1,
   Shuffle,
   SkipBack,
   SkipForward,
-  SlidersHorizontal,
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RepeatMode } from 'react-native-track-player';
@@ -32,67 +27,15 @@ import { createStyles, spacing, useColors } from '../../theme/theme';
 import { IconButton } from '../../ui/Buttons';
 import { Cover } from '../../ui/Cover';
 import { Tap } from '../../ui/Tap';
-import { formatTime } from '../../utils/formatTime';
 import { PlayPauseIcon } from '../../player/controls/PlayPauseIcon';
 import { PlayerScene } from './PlayerScene';
 import { PlayerSeekBar } from '../../player/controls/PlayerSeekBar';
-import { acceptsSwipe, clamp, playerMotion } from '../../player/appearance/playerMotion';
-import { useSleepTimer } from '../../player/sheets';
-
-function Tool({
-  active = false,
-  caption,
-  icon: Icon,
-  label,
-  onPress,
-  wrap,
-}: {
-  active?: boolean;
-  caption: string;
-  icon: typeof Moon;
-  label: string;
-  onPress: () => void;
-  wrap: boolean;
-}) {
-  const { colors, type } = useColors();
-  const styles = useStyles();
-  return (
-    <Tap
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={[styles.tool, wrap && styles.toolWrapped]}
-    >
-      <Icon color={active ? colors.accent : colors.text} size={21} />
-      <Text
-        numberOfLines={2}
-        style={[type.caption, styles.toolCaption, active && styles.activeTool]}
-      >
-        {caption}
-      </Text>
-    </Tap>
-  );
-}
-
-function TimerTool({ onPress, wrap }: { onPress: () => void; wrap: boolean }) {
-  const { timer, secondsLeft } = useSleepTimer();
-  return (
-    <Tool
-      active={timer.mode !== 'off'}
-      caption={
-        timer.mode === 'time'
-          ? formatTime(secondsLeft)
-          : timer.mode === 'endOfTrack'
-          ? 'Al terminar'
-          : 'Dormir'
-      }
-      icon={Moon}
-      label="Configurar temporizador de apagado"
-      onPress={onPress}
-      wrap={wrap}
-    />
-  );
-}
+import {
+  acceptsSwipe,
+  clamp,
+  playerMotion,
+} from '../../player/appearance/playerMotion';
+import { ArtworkLyrics, UpNext } from '../../player/kit/IntegratedPlayer';
 
 export function NowPlaying({
   covered,
@@ -103,7 +46,7 @@ export function NowPlaying({
   headerGesture: ReturnType<typeof Gesture.Pan>;
   onClose: () => void;
 }) {
-  const { music, palette, setPlayerSheet } = useApp();
+  const { music, palette } = useApp();
   const {
     currentTrack: track,
     playerExpanded,
@@ -120,20 +63,14 @@ export function NowPlaying({
     togglePlayback,
     repeatMode,
     cycleRepeatMode,
-    playbackRate,
-    equalizerSettings,
-    playbackQueue,
-    setQueueVisible,
     setQueueTrackDialog,
   } = music;
   const { colors, type } = useColors();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
-  const { width, height, fontScale } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const availableWidth = width - insets.left - insets.right;
   const landscape = availableWidth >= 620 && width > height;
-  const toolsWrap =
-    (landscape ? availableWidth / 2 : availableWidth) < 350 || fontScale > 1.25;
   const appearance = usePlayerAppearance();
   const sizeFactor =
     appearance?.coverSize === 'small'
@@ -290,8 +227,9 @@ export function NowPlaying({
               accessibilityHint="Desliza a los lados para cambiar de canción"
               style={[styles.artworkStage, landscape && styles.landscapeStage]}
             >
-              <Animated.View style={artworkStyle}>
+              <Animated.View style={[styles.artworkShadow, artworkStyle]}>
                 <Cover size={coverSize} uri={track.artwork} />
+                <ArtworkLyrics />
               </Animated.View>
             </View>
           </GestureDetector>
@@ -306,12 +244,12 @@ export function NowPlaying({
               <View style={styles.trackText}>
                 <Text
                   accessibilityRole="header"
-                  numberOfLines={2}
+                  numberOfLines={1}
                   style={[type.display, landscape && styles.landscapeTitle]}
                 >
                   {track.title}
                 </Text>
-                <Text numberOfLines={2} style={type.secondary}>
+                <Text numberOfLines={1} style={type.secondary}>
                   {track.artist}
                 </Text>
               </View>
@@ -395,42 +333,7 @@ export function NowPlaying({
               </IconButton>
             </View>
 
-            <View style={styles.tools}>
-              <Tool
-                wrap={toolsWrap}
-                caption={`Cola · ${playbackQueue.length}`}
-                icon={ListMusic}
-                label={`Abrir cola de reproducción con ${playbackQueue.length} canciones`}
-                onPress={() => setQueueVisible(true)}
-              />
-              <Tool
-                wrap={toolsWrap}
-                caption="Letras"
-                icon={Captions}
-                label={`Abrir letras sincronizadas de ${track.title}`}
-                onPress={() => setPlayerSheet('lyrics')}
-              />
-              <TimerTool
-                wrap={toolsWrap}
-                onPress={() => setPlayerSheet('sleep')}
-              />
-              <Tool
-                wrap={toolsWrap}
-                active={playbackRate !== 1}
-                caption={playbackRate === 1 ? 'Velocidad' : `${playbackRate}×`}
-                icon={Gauge}
-                label={`Velocidad de reproducción ${playbackRate}×`}
-                onPress={() => setPlayerSheet('speed')}
-              />
-              <Tool
-                wrap={toolsWrap}
-                active={equalizerSettings.enabled}
-                caption="EQ"
-                icon={SlidersHorizontal}
-                label="Abrir ecualizador"
-                onPress={() => setPlayerSheet('equalizer')}
-              />
-            </View>
+            <UpNext />
           </View>
         </View>
       </ScrollView>
@@ -451,6 +354,10 @@ const useStyles = createStyles(colors => ({
   landscapeScroll: { paddingTop: spacing.xs },
   body: { alignSelf: 'center', width: '100%', maxWidth: 990, gap: spacing.xl },
   landscape: { flexDirection: 'row', alignItems: 'center' },
+  artworkShadow: {
+    borderRadius: colors.design.radius.md,
+    boxShadow: '0 6px 18px rgba(0,0,0,0.16)',
+  },
   artworkStage: { alignItems: 'center', overflow: 'hidden' },
   landscapeStage: { flex: 1 },
   controls: { gap: spacing.sm, width: '100%' },

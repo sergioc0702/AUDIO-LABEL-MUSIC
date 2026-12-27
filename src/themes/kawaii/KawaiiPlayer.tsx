@@ -22,8 +22,6 @@ import { scheduleOnRN } from 'react-native-worklets';
 import {
   ChevronDown,
   Heart,
-  ListMusic,
-  MoreHorizontal,
   Repeat,
   Repeat1,
   Shuffle,
@@ -31,7 +29,6 @@ import {
   SkipForward,
   Volume1,
   Volume2,
-  FileText,
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -45,6 +42,7 @@ import { Tap } from '../../ui/Tap';
 import { formatTime } from '../../utils/formatTime';
 import { PlayPauseIcon } from '../../player/controls/PlayPauseIcon';
 import { PlayerBackdrop } from '../../player/appearance/PlayerBackdrop';
+import { ArtworkLyrics, UpNext } from '../../player/kit/IntegratedPlayer';
 import { dogMood } from './dogMood';
 import { ShihTzu } from './ShihTzu';
 import {
@@ -539,79 +537,6 @@ function PlayButton({ kit }: { kit: PlayerKit }) {
 }
 
 /** Timer, speed, equalizer and the song menu, kept out of the way. */
-function MoreOptions({
-  kit,
-  onClose,
-}: {
-  kit: PlayerKit;
-  onClose: () => void;
-}) {
-  const { type } = useColors();
-  const styles = useStyles();
-  const insets = useSafeAreaInsets();
-  const rows = [
-    {
-      key: 'sleep',
-      label: 'Temporizador',
-      value: kit.sleepOn ? kit.sleepCaption : 'Apagado',
-      onPress: kit.openSleep,
-    },
-    {
-      key: 'speed',
-      label: 'Velocidad',
-      value: `${kit.rate}×`,
-      onPress: kit.openSpeed,
-    },
-    {
-      key: 'eq',
-      label: 'Ecualizador',
-      value: kit.equalizerOn ? 'Activado' : 'Apagado',
-      onPress: kit.openEqualizer,
-    },
-    {
-      key: 'menu',
-      label: 'Más acciones de la canción',
-      value: '›',
-      onPress: kit.openMenu,
-    },
-  ];
-  return (
-    <View style={StyleSheet.absoluteFill}>
-      <Pressable
-        accessibilityLabel="Cerrar opciones"
-        accessibilityRole="button"
-        onPress={onClose}
-        style={[StyleSheet.absoluteFill, styles.scrim]}
-      />
-      <View
-        style={[styles.panel, { marginBottom: insets.bottom + spacing.sm }]}
-      >
-        <Text style={[type.title, styles.panelTitle]}>Más opciones</Text>
-        {rows.map(row => (
-          <Tap
-            key={row.key}
-            accessibilityLabel={`${row.label}: ${row.value}`}
-            accessibilityRole="button"
-            onPress={() => {
-              onClose();
-              row.onPress();
-            }}
-            pressedScale={0.97}
-            style={styles.panelRow}
-          >
-            <Text style={type.bodyStrong}>{row.label}</Text>
-            <Text style={[type.bodyStrong, styles.panelValue]}>
-              {row.value}
-            </Text>
-          </Tap>
-        ))}
-      </View>
-    </View>
-  );
-}
-
-/* ───────── player ───────── */
-
 export function KawaiiPlayer({ covered, headerGesture, onClose }: SkinProps) {
   const kit = usePlayerKit({ covered });
   const { colors, type } = useColors();
@@ -621,11 +546,11 @@ export function KawaiiPlayer({ covered, headerGesture, onClose }: SkinProps) {
   const { width, height } = useWindowDimensions();
   const volume = useMediaVolume(kit.visible);
   const [petted, setPetted] = useState(false);
-  const [more, setMore] = useState(false);
+
   const favScale = useSharedValue(1);
   const stage = Math.max(
     200,
-    Math.min(width - 2 * spacing.lg, height * 0.4, 380),
+    Math.min(width - 2 * spacing.lg, height * 0.34, 380),
   );
   const dog = stage * 0.82;
   const coverScale =
@@ -634,12 +559,17 @@ export function KawaiiPlayer({ covered, headerGesture, onClose }: SkinProps) {
       : preferences.coverSize === 'large'
       ? 1.12
       : 1;
-  const controlGap =
-    preferences.controlsLayout === 'compact'
-      ? 20
-      : preferences.controlsLayout === 'spacious'
-      ? 40
-      : 30;
+  const controlGap = Math.max(
+    0,
+    Math.min(
+      (width - 2 * spacing.lg - 264) / 4,
+      preferences.controlsLayout === 'compact'
+        ? 4
+        : preferences.controlsLayout === 'spacious'
+        ? 14
+        : 9,
+    ),
+  );
   const mood = dogMood(
     kit.isPlaying,
     volume.fixed ? 0.5 : volume.level,
@@ -654,9 +584,6 @@ export function KawaiiPlayer({ covered, headerGesture, onClose }: SkinProps) {
     const timer = setTimeout(() => setPetted(false), 1800);
     return () => clearTimeout(timer);
   }, [petted]);
-  useEffect(() => {
-    if (covered) setMore(false);
-  }, [covered]);
 
   if (!kit.track) return null;
   const RepeatIcon = kit.repeatMode === RepeatMode.Track ? Repeat1 : Repeat;
@@ -710,11 +637,15 @@ export function KawaiiPlayer({ covered, headerGesture, onClose }: SkinProps) {
         >
           <ChevronDown color={colors.text} size={28} strokeWidth={2.6} />
         </Tap>
-        <View style={styles.pill}>
+        <Pressable
+          accessibilityLabel="Más acciones de la canción"
+          onPress={kit.openMenu}
+          style={styles.pill}
+        >
           <Text numberOfLines={1} style={type.label}>
             Sonando · {kit.queueIndex + 1} de {kit.queueCount}
           </Text>
-        </View>
+        </Pressable>
         <Animated.View style={favStyle}>
           <Tap
             accessibilityLabel={
@@ -763,6 +694,45 @@ export function KawaiiPlayer({ covered, headerGesture, onClose }: SkinProps) {
               },
             ]}
           />
+          {colors.id === 'dulces-suenos' && (
+            <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+              <View
+                style={{
+                  position: 'absolute',
+                  top: stage * 0.09,
+                  left: stage * 0.1,
+                  width: stage * 0.19,
+                  height: stage * 0.19,
+                  borderRadius: stage,
+                  backgroundColor: '#ffe3a4',
+                }}
+              >
+                <View
+                  style={{
+                    marginLeft: stage * 0.045,
+                    width: stage * 0.16,
+                    height: stage * 0.16,
+                    borderRadius: stage,
+                    backgroundColor: colors.skin.disc,
+                  }}
+                />
+              </View>
+              {[0, 1, 2, 3, 4, 5, 6, 7, 8].map(n => (
+                <Text
+                  key={n}
+                  style={{
+                    position: 'absolute',
+                    left: stage * (0.05 + ((n * 0.31) % 0.88)),
+                    top: stage * (0.08 + ((n * 0.47) % 0.78)),
+                    color: '#ffeab3',
+                    fontSize: n % 2 ? 10 : 15,
+                  }}
+                >
+                  ✦
+                </Text>
+              ))}
+            </View>
+          )}
           {notes.map(note => (
             <Note
               key={note.delay}
@@ -793,6 +763,14 @@ export function KawaiiPlayer({ covered, headerGesture, onClose }: SkinProps) {
               coverScale={coverScale}
             />
           </View>
+          <ArtworkLyrics
+            triggerStyle={{
+              right: 0,
+              top: stage * 0.02,
+              width: stage * 0.3,
+              height: stage * 0.3,
+            }}
+          />
         </View>
         <Titles kit={kit} />
       </View>
@@ -800,6 +778,15 @@ export function KawaiiPlayer({ covered, headerGesture, onClose }: SkinProps) {
       <SeekBar kit={kit} />
 
       <View style={[styles.transport, { gap: controlGap }]}>
+        <RoundIcon
+          active={kit.shuffle}
+          disabled={!kit.ready || kit.busy}
+          label={kit.shuffle ? 'Desactivar mezcla' : 'Activar mezcla'}
+          onPress={kit.toggleShuffle}
+        >
+          <Shuffle color={iconColor(kit.shuffle)} size={23} strokeWidth={2.5} />
+        </RoundIcon>
+
         <Tap
           accessibilityLabel="Canción anterior"
           accessibilityRole="button"
@@ -821,19 +808,6 @@ export function KawaiiPlayer({ covered, headerGesture, onClose }: SkinProps) {
         >
           <SkipForward color={colors.text} fill={colors.text} size={26} />
         </Tap>
-      </View>
-
-      <VolumeLine volume={volume} />
-
-      <View style={styles.icons}>
-        <RoundIcon
-          active={kit.shuffle}
-          disabled={!kit.ready || kit.busy}
-          label={kit.shuffle ? 'Desactivar mezcla' : 'Activar mezcla'}
-          onPress={kit.toggleShuffle}
-        >
-          <Shuffle color={iconColor(kit.shuffle)} size={23} strokeWidth={2.5} />
-        </RoundIcon>
         <RoundIcon
           active={kit.repeatOn}
           disabled={!kit.ready}
@@ -846,28 +820,11 @@ export function KawaiiPlayer({ covered, headerGesture, onClose }: SkinProps) {
             strokeWidth={2.5}
           />
         </RoundIcon>
-        <RoundIcon
-          label={`Abrir cola de reproducción con ${kit.queueCount} canciones`}
-          onPress={kit.openQueue}
-        >
-          <ListMusic color={colors.text} size={23} strokeWidth={2.5} />
-        </RoundIcon>
-        <RoundIcon
-          label={`Abrir letras de ${kit.track.title}`}
-          onPress={kit.openLyrics}
-        >
-          <FileText color={colors.text} size={23} strokeWidth={2.5} />
-        </RoundIcon>
-        <RoundIcon
-          active={more}
-          label="Más opciones: temporizador, velocidad, ecualizador y acciones"
-          onPress={() => setMore(true)}
-        >
-          <MoreHorizontal color={iconColor(more)} size={23} strokeWidth={2.5} />
-        </RoundIcon>
       </View>
 
-      {more ? <MoreOptions kit={kit} onClose={() => setMore(false)} /> : null}
+      <VolumeLine volume={volume} />
+
+      <UpNext />
     </View>
   );
 }
@@ -956,16 +913,16 @@ const useStyles = createStyles(colors => ({
     paddingVertical: spacing.sm,
   },
   soft: {
-    width: 62,
-    height: 62,
+    width: 48,
+    height: 48,
     borderRadius: 31,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.surfaceHigh,
   },
   play: {
-    width: 88,
-    height: 88,
+    width: 80,
+    height: 80,
     borderRadius: 44,
     alignItems: 'center',
     justifyContent: 'center',
@@ -995,13 +952,14 @@ const useStyles = createStyles(colors => ({
   bone: { position: 'absolute', marginLeft: -17 },
   icons: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
+    gap: spacing.sm,
     paddingTop: spacing.sm,
   },
   iconButton: {
-    width: 56,
-    height: 52,
-    borderRadius: 18,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.surfaceHigh,

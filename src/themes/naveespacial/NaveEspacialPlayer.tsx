@@ -1,4 +1,8 @@
-import { PlayerBackdrop, PlayerArtwork } from '../../player/appearance/PlayerBackdrop';
+import { ArtworkLyrics, UpNext } from '../../player/kit/IntegratedPlayer';
+import {
+  PlayerBackdrop,
+  PlayerArtwork,
+} from '../../player/appearance/PlayerBackdrop';
 import { useMemo, useState } from 'react';
 import {
   Pressable,
@@ -219,6 +223,17 @@ function Planet({
               <Stop offset="1" stopColor="#000000" stopOpacity={0.8} />
             </RadialGradient>
           </Defs>
+          {colors.id === 'marte' && (
+            <Circle
+              cx={size / 2}
+              cy={size / 2}
+              r={size / 2 - 1}
+              fill="#f06733"
+              opacity={0.23}
+              stroke="#ffb987"
+              strokeWidth={2}
+            />
+          )}
           <Circle
             cx={size / 2}
             cy={size / 2}
@@ -346,7 +361,7 @@ function Windshield({
   const hud = [styles.hud, { color: s.accent }];
   return (
     <View
-      accessible
+      accessible={false}
       accessibilityLabel="Parabrisas de la nave: el planeta de destino es la portada"
       onLayout={clock.onLayout}
       style={{ width, height }}
@@ -382,10 +397,16 @@ function Windshield({
       <View
         style={[
           styles.planetSpot,
-          { left: cx - ringW / 2, top: cy - planet / 2 },
+          {
+            left: cx - ringW / 2,
+            top: cy - planet / 2,
+            width: ringW,
+            height: planet,
+          },
         ]}
       >
         <Planet clock={clock} kit={kit} size={planet} />
+        <ArtworkLyrics />
       </View>
 
       <Animated.View
@@ -630,102 +651,6 @@ function Toggle({
   );
 }
 
-/** Timer, speed, equalizer and the song menu. */
-function Auxiliary({
-  kit,
-  width,
-  onClose,
-}: {
-  kit: PlayerKit;
-  width: number;
-  onClose: () => void;
-}) {
-  const { colors } = useColors();
-  const s = colors.skin;
-  const insets = useSafeAreaInsets();
-  const rows = [
-    {
-      key: 'sleep',
-      label: 'Temporizador',
-      value: kit.sleepOn ? kit.sleepCaption : 'Apagado',
-      onPress: kit.openSleep,
-    },
-    {
-      key: 'speed',
-      label: 'Velocidad',
-      value: `${kit.rate}×`,
-      onPress: kit.openSpeed,
-    },
-    {
-      key: 'eq',
-      label: 'Ecualizador',
-      value: kit.equalizerOn ? 'Activado' : 'Apagado',
-      onPress: kit.openEqualizer,
-    },
-    {
-      key: 'menu',
-      label: 'Más acciones de la canción',
-      value: '›',
-      onPress: kit.openMenu,
-    },
-  ];
-  return (
-    <View style={StyleSheet.absoluteFill}>
-      <Pressable
-        accessibilityLabel="Cerrar opciones"
-        accessibilityRole="button"
-        onPress={onClose}
-        style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]}
-      />
-      <View
-        style={[
-          styles.sheet,
-          {
-            width,
-            bottom: insets.bottom + 16,
-            backgroundColor: s.panel,
-            borderColor: s.line,
-            boxShadow: `0 0 30px ${s.accent}`,
-          },
-        ]}
-      >
-        <View style={styles.sheetHead}>
-          <Text style={[styles.sheetTitle, { color: s.accent }]}>
-            SISTEMAS AUXILIARES
-          </Text>
-          <Pressable
-            accessibilityLabel="Cerrar opciones"
-            accessibilityRole="button"
-            onPress={onClose}
-            style={styles.sheetClose}
-          >
-            <Text style={[styles.sheetTitle, { color: s.ink }]}>✕</Text>
-          </Pressable>
-        </View>
-        {rows.map(row => (
-          <Pressable
-            key={row.key}
-            accessibilityLabel={`${row.label}: ${row.value}`}
-            accessibilityRole="button"
-            onPress={() => {
-              onClose();
-              row.onPress();
-            }}
-            style={[styles.sheetRow, { borderTopColor: s.line }]}
-          >
-            <Text style={[styles.sheetLabel, { color: s.ink }]}>
-              {row.label}
-            </Text>
-            <Text style={[styles.sheetValue, { color: s.accent }]}>
-              {row.value.toUpperCase()}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-    </View>
-  );
-}
-
 export function NaveEspacialPlayer({
   covered,
   headerGesture,
@@ -740,12 +665,11 @@ export function NaveEspacialPlayer({
   const { width, height } = useWindowDimensions();
   const { colors } = useColors();
   const insets = useSafeAreaInsets();
-  const [more, setMore] = useState(false);
 
   const W = width - 24;
   const body = height - insets.top - insets.bottom - HEADER - 6;
-  const fixed = THROTTLE + TIMES + TRANSPORT + TOOLS + FOOTER + 52;
-  const viewH = Math.round(Math.max(300, Math.min(440, body - fixed)));
+  const fixed = THROTTLE + TIMES + TRANSPORT + TOOLS + FOOTER + 56 + 30;
+  const viewH = Math.round(Math.max(150, Math.min(440, body - fixed)));
   const heading = useMemo(
     () =>
       String(Math.round(noise((kit.queueIndex + 2) * 7.3) * 359)).padStart(
@@ -762,20 +686,6 @@ export function NaveEspacialPlayer({
   const repeatOne = kit.repeatMode === RepeatMode.Track;
   const tools = [
     {
-      key: 'queue',
-      caption: 'COLA',
-      label: `Abrir cola de reproducción con ${kit.queueCount} canciones`,
-      on: false,
-      onPress: kit.openQueue,
-    },
-    {
-      key: 'lyrics',
-      caption: 'LETRAS',
-      label: `Abrir letras de ${kit.track.title}`,
-      on: false,
-      onPress: kit.openLyrics,
-    },
-    {
       key: 'shuffle',
       caption: 'MEZCLA',
       label: kit.shuffle ? 'Desactivar mezcla' : 'Activar mezcla',
@@ -788,13 +698,6 @@ export function NaveEspacialPlayer({
       label: kit.repeatLabel,
       on: kit.repeatOn,
       onPress: kit.cycleRepeat,
-    },
-    {
-      key: 'more',
-      caption: 'MÁS',
-      label: 'Más opciones: temporizador, velocidad, ecualizador y acciones',
-      on: more,
-      onPress: () => setMore(true),
     },
   ];
 
@@ -938,11 +841,15 @@ export function NaveEspacialPlayer({
         ))}
       </View>
 
-      <Text style={[styles.footer, { color: s.sub }]}>SISTEMAS EN LÍNEA</Text>
-
-      {more ? (
-        <Auxiliary kit={kit} onClose={() => setMore(false)} width={W} />
-      ) : null}
+      <View style={{ width: W, height: 56 }}>
+        <UpNext />
+      </View>
+      <Pressable
+        accessibilityLabel="Más acciones de la canción"
+        onPress={kit.openMenu}
+      >
+        <Text style={[styles.footer, { color: s.sub }]}>MENÚ DE CANCIÓN</Text>
+      </Pressable>
     </View>
   );
 }

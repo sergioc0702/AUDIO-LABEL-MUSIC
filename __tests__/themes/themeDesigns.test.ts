@@ -14,7 +14,7 @@ import { appThemes } from '../../src/themes/catalog';
 const projectRoot = path.resolve(__dirname, '../..');
 const fontsDir = path.join(projectRoot, 'android/app/src/main/assets/fonts');
 
-test('there are eleven themes besides Estándar, each with six palettes', () => {
+test('there are eleven themes besides Estándar, with 85 palettes in total', () => {
   expect(appThemes.map(theme => theme.id)).toEqual([
     'estandar',
     'kawaii',
@@ -29,7 +29,10 @@ test('there are eleven themes besides Estándar, each with six palettes', () => 
     'cyberpunk',
     'terror',
   ]);
-  appThemes.slice(1).forEach(theme => expect(theme.palettes).toHaveLength(6));
+  expect(appThemes.flatMap(theme => theme.palettes)).toHaveLength(85);
+  appThemes.forEach(theme =>
+    expect(theme.palettes.length).toBeGreaterThanOrEqual(6),
+  );
 });
 
 test('all palettes share the standard navigation and preserve their full player', () => {
@@ -84,6 +87,7 @@ test('the new theme palettes follow the approved names and order', () => {
       'Neón',
       'Pastel',
       'Noche',
+      'Bosque encantado',
     ],
     vaporwave: [
       'Atardecer rosa',
@@ -92,6 +96,7 @@ test('the new theme palettes follow the approved names and order', () => {
       'Durazno',
       'Océano',
       'Cromo',
+      'Miami',
     ],
     naveespacial: [
       'Hiperespacio',
@@ -100,6 +105,7 @@ test('the new theme palettes follow the approved names and order', () => {
       'Eclipse dorado',
       'Nébula rosa',
       'Estación blanca',
+      'Marte',
     ],
     constelacion: [
       'Ciruela y coral',
@@ -108,6 +114,7 @@ test('the new theme palettes follow the approved names and order', () => {
       'Bronce y turquesa',
       'Arena nocturna',
       'Nácar',
+      'Espacio profundo',
     ],
     cyberpunk: [
       'Hielo eléctrico',
@@ -116,6 +123,7 @@ test('the new theme palettes follow the approved names and order', () => {
       'Puesto de ramen',
       'Lluvia ácida',
       'Sakura digital',
+      'Tokio diurno',
     ],
     terror: [
       'Linterna',
@@ -124,6 +132,7 @@ test('the new theme palettes follow the approved names and order', () => {
       'Hospital',
       'Luz negra',
       'Ceniza',
+      'Sangre',
     ],
   };
   Object.entries(expected).forEach(([id, names]) => {

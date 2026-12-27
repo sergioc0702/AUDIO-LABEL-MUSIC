@@ -1,4 +1,7 @@
-import { PlayerBackdrop, PlayerArtwork } from '../../player/appearance/PlayerBackdrop';
+import {
+  PlayerBackdrop,
+  PlayerArtwork,
+} from '../../player/appearance/PlayerBackdrop';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Pressable,
@@ -17,14 +20,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RepeatMode } from 'react-native-track-player';
-import {
-  FileText,
-  ListMusic,
-  MoreHorizontal,
-  Repeat,
-  Repeat1,
-  Shuffle,
-} from 'lucide-react-native';
+import { Repeat, Repeat1, Shuffle } from 'lucide-react-native';
 import Svg, {
   Circle,
   Defs,
@@ -34,6 +30,7 @@ import Svg, {
   Rect,
   Stop,
 } from 'react-native-svg';
+import { ArtworkLyrics, UpNext } from '../../player/kit/IntegratedPlayer';
 import { useColors } from '../../theme/theme';
 import { formatTime } from '../../utils/formatTime';
 import {
@@ -60,12 +57,11 @@ import {
 const SERIF = 'CormorantGaramond-SemiBold';
 const SERIF_ITALIC = 'CormorantGaramond-SemiBoldItalic';
 const BODY = 'Outfit-Regular';
-const BODY_MEDIUM = 'Outfit-Medium';
 const HEADER = 52;
 const SEEK = 52;
 const TIMES = 18;
 const TRANSPORT = 108;
-const PILLS = 48;
+const PILLS = 56;
 const FAR = 54;
 const BEADS = 12;
 
@@ -383,7 +379,7 @@ function CoverCard({
     <Animated.View
       accessibilityLabel={`Portada de ${kit.track?.title ?? ''}`}
       accessibilityRole="image"
-      accessible
+      accessible={false}
       style={[
         styles.card,
         {
@@ -419,6 +415,7 @@ function CoverCard({
           />
         </Svg>
       )}
+      <ArtworkLyrics />
     </Animated.View>
   );
 }
@@ -671,82 +668,6 @@ function Skip({
   );
 }
 
-/** Timer, speed, equalizer and the song menu. */
-function Beyond({ kit, onClose }: { kit: PlayerKit; onClose: () => void }) {
-  const { colors } = useColors();
-  const s = colors.skin;
-  const insets = useSafeAreaInsets();
-  const rows = [
-    {
-      key: 'sleep',
-      label: 'Temporizador',
-      value: kit.sleepOn ? kit.sleepCaption : 'Apagado',
-      onPress: kit.openSleep,
-    },
-    {
-      key: 'speed',
-      label: 'Velocidad',
-      value: `${kit.rate}×`,
-      onPress: kit.openSpeed,
-    },
-    {
-      key: 'eq',
-      label: 'Ecualizador',
-      value: kit.equalizerOn ? 'Activado' : 'Apagado',
-      onPress: kit.openEqualizer,
-    },
-    {
-      key: 'menu',
-      label: 'Más acciones de la canción',
-      value: '›',
-      onPress: kit.openMenu,
-    },
-  ];
-  return (
-    <View style={StyleSheet.absoluteFill}>
-      <Pressable
-        accessibilityLabel="Cerrar opciones"
-        accessibilityRole="button"
-        onPress={onClose}
-        style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]}
-      />
-      <View
-        style={[
-          styles.sheet,
-          {
-            paddingBottom: insets.bottom + 20,
-            backgroundColor: s.panel,
-            borderColor: s.line,
-          },
-        ]}
-      >
-        <Text style={[styles.sheetTitle, { color: s.accent }]}>
-          Más allá de las estrellas
-        </Text>
-        {rows.map(row => (
-          <Pressable
-            key={row.key}
-            accessibilityLabel={`${row.label}: ${row.value}`}
-            accessibilityRole="button"
-            onPress={() => {
-              onClose();
-              row.onPress();
-            }}
-            style={[styles.sheetRow, { borderTopColor: s.line }]}
-          >
-            <Text style={[styles.sheetLabel, { color: s.ink }]}>
-              {row.label}
-            </Text>
-            <Text style={[styles.sheetValue, { color: s.sub }]}>
-              {row.value}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-    </View>
-  );
-}
-
 export function ConstelacionPlayer({
   covered,
   headerGesture,
@@ -761,7 +682,6 @@ export function ConstelacionPlayer({
   const { width, height } = useWindowDimensions();
   const { colors } = useColors();
   const insets = useSafeAreaInsets();
-  const [more, setMore] = useState(false);
 
   // The animal of the song, and the one it turns from after a change.
   const figure = figureIndexFor(kit.track?.id);
@@ -796,29 +716,6 @@ export function ConstelacionPlayer({
   const position = Math.max(1, kit.queueIndex + 1);
   const repeatOne = kit.repeatMode === RepeatMode.Track;
   const RepeatIcon = repeatOne ? Repeat1 : Repeat;
-  const pills = [
-    {
-      key: 'queue',
-      caption: 'Cola',
-      label: `Abrir cola de reproducción con ${kit.queueCount} canciones`,
-      Icon: ListMusic,
-      onPress: kit.openQueue,
-    },
-    {
-      key: 'lyrics',
-      caption: 'Letras',
-      label: `Abrir letras de ${kit.track.title}`,
-      Icon: FileText,
-      onPress: kit.openLyrics,
-    },
-    {
-      key: 'more',
-      caption: 'Más',
-      label: 'Más opciones: temporizador, velocidad, ecualizador y acciones',
-      Icon: MoreHorizontal,
-      onPress: () => setMore(true),
-    },
-  ];
 
   return (
     <View
@@ -891,7 +788,10 @@ export function ConstelacionPlayer({
         <View style={[styles.cardSpot, { top: (stageH - coverSize) / 2 }]}>
           <CoverCard clock={clock} kit={kit} size={coverSize} />
         </View>
-        <View pointerEvents="none" style={styles.creature}>
+        <View
+          pointerEvents="none"
+          style={[styles.creature, kit.readingLyrics && { opacity: 0 }]}
+        >
           <Creature
             clock={clock}
             from={from}
@@ -907,7 +807,14 @@ export function ConstelacionPlayer({
           onPress={() => {
             poke.value = clock.wall.value;
           }}
-          style={styles.pokeArea}
+          style={[
+            styles.pokeArea,
+            {
+              left: 0,
+              right: undefined,
+              width: Math.max(0, (width - coverSize) / 2),
+            },
+          ]}
         />
         <Text style={[styles.hint, { color: s.sub }]}>
           {kit.isPlaying
@@ -971,31 +878,22 @@ export function ConstelacionPlayer({
         </SideToggle>
       </View>
 
-      <View style={[styles.pills, { width: width - 32 }]}>
-        {pills.map(pill => (
-          <Pressable
-            key={pill.key}
-            accessibilityLabel={pill.label}
-            accessibilityRole="button"
-            onPress={pill.onPress}
-            style={({ pressed }) => [
-              styles.pill,
-              {
-                backgroundColor: s.panel,
-                borderColor: s.line,
-                opacity: pressed ? 0.7 : 1,
-              },
-            ]}
-          >
-            <pill.Icon color={s.accent} size={18} />
-            <Text numberOfLines={1} style={[styles.pillText, { color: s.ink }]}>
-              {pill.caption}
-            </Text>
-          </Pressable>
-        ))}
+      <Pressable
+        accessibilityLabel="Más acciones de la canción"
+        accessibilityRole="button"
+        onPress={kit.openMenu}
+        style={{
+          position: 'absolute',
+          right: 8,
+          top: insets.top + HEADER,
+          padding: 12,
+        }}
+      >
+        <Text style={{ color: s.ink }}>⋯</Text>
+      </Pressable>
+      <View style={{ width: width - 32, height: 56 }}>
+        <UpNext />
       </View>
-
-      {more ? <Beyond kit={kit} onClose={() => setMore(false)} /> : null}
     </View>
   );
 }
@@ -1110,45 +1008,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pills: { height: PILLS, flexDirection: 'row', gap: 10, marginTop: 10 },
-  pill: {
-    flex: 1,
-    minWidth: 0,
-    height: PILLS,
-    borderRadius: PILLS / 2,
-    borderWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  pillText: { fontFamily: BODY_MEDIUM, fontSize: 15, lineHeight: 19 },
-  sheet: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
-    borderWidth: 1,
-    paddingHorizontal: 20,
-    paddingTop: 16,
-  },
-  sheetTitle: {
-    fontFamily: SERIF_ITALIC,
-    fontSize: 24,
-    lineHeight: 30,
-    textAlign: 'center',
-    paddingBottom: 6,
-  },
-  sheetRow: {
-    minHeight: 54,
-    borderTopWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  sheetLabel: { fontFamily: BODY, fontSize: 17, lineHeight: 22, flexShrink: 1 },
-  sheetValue: { fontFamily: BODY, fontSize: 14, lineHeight: 18 },
 });

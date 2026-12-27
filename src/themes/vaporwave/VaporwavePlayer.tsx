@@ -1,5 +1,9 @@
-import { PlayerBackdrop, PlayerArtwork } from '../../player/appearance/PlayerBackdrop';
-import { useState, type ReactNode } from 'react';
+import {
+  PlayerBackdrop,
+  PlayerArtwork,
+} from '../../player/appearance/PlayerBackdrop';
+import { type ReactNode } from 'react';
+import { ArtworkLyrics, UpNext } from '../../player/kit/IntegratedPlayer';
 import {
   Pressable,
   ScrollView,
@@ -16,14 +20,10 @@ import Animated, {
 } from 'react-native-reanimated';
 import {
   ChevronDown,
-  FileText,
   Heart,
-  ListMusic,
-  MoreHorizontal,
   Repeat,
   Repeat1,
   Shuffle,
-  X,
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, {
@@ -342,12 +342,7 @@ function Palm({
   return (
     <Animated.View
       pointerEvents="none"
-      style={[
-        base.palm,
-        { width, height },
-        style,
-        sway,
-      ]}
+      style={[base.palm, { width, height }, style, sway]}
     >
       <Svg height={height} viewBox="0 0 90 190" width={width}>
         <G transform={mirror ? 'translate(90 0) scale(-1 1)' : undefined}>
@@ -414,7 +409,6 @@ function FloatingCover({
   }));
   return (
     <Animated.View
-      pointerEvents="none"
       style={[
         base.cover,
         {
@@ -451,6 +445,7 @@ function FloatingCover({
         )}
         <Animated.View style={[base.slice, slice]} />
       </View>
+      <ArtworkLyrics />
     </Animated.View>
   );
 }
@@ -598,7 +593,7 @@ function Scene({
   const lift = Math.round(8 * k);
   return (
     <View
-      accessible
+      accessible={false}
       accessibilityLabel="Atardecer vaporwave con una cuadrícula que avanza"
       onLayout={clock.onLayout}
       style={[base.scene, { width: w, height: h }]}
@@ -632,7 +627,50 @@ function Scene({
         <Floor clock={clock} color={s.grid} h={h - horizon} w={w} />
       </View>
 
-      <Palm clock={clock} k={k} style={{ left: -14 * k, top: horizon - 144 * k }} />
+      <Svg
+        height={horizon}
+        pointerEvents="none"
+        style={base.at0}
+        width={w}
+        viewBox={`0 0 ${w} ${horizon}`}
+      >
+        {s.bg === '#16142e' || s.bg === '#e9e6f2' ? (
+          <G fill={s.palm} opacity={0.65}>
+            <Rect x={3} y={horizon - 116 * k} width={13 * k} height={116 * k} />
+            <Rect
+              x={w - 16 * k}
+              y={horizon - 116 * k}
+              width={13 * k}
+              height={116 * k}
+            />
+          </G>
+        ) : s.bg === '#0d0518' || s.bg === '#101335' ? (
+          <G fill={s.palm} opacity={0.65}>
+            <Rect x={0} y={horizon - 58 * k} width={22 * k} height={58 * k} />
+            <Rect
+              x={w - 25 * k}
+              y={horizon - 76 * k}
+              width={25 * k}
+              height={76 * k}
+            />
+          </G>
+        ) : s.bg === '#061a2e' || s.bg === '#2b1424' ? (
+          <Path
+            d={`M0 ${horizon - 14 * k} Q${w / 4} ${horizon - 26 * k} ${w / 2} ${
+              horizon - 14 * k
+            } T${w} ${horizon - 14 * k}`}
+            fill="none"
+            stroke={s.sun1}
+            strokeWidth={2}
+            opacity={0.6}
+          />
+        ) : null}
+      </Svg>
+      <Palm
+        clock={clock}
+        k={k}
+        style={{ left: -14 * k, top: horizon - 144 * k }}
+      />
       <Palm
         clock={clock}
         k={k}
@@ -782,100 +820,6 @@ function SkipGlyph({ forward, color }: { forward?: boolean; color: string }) {
   );
 }
 
-/** Timer, speed, equalizer and the song menu, kept out of the way. */
-function MoreOptions({
-  kit,
-  onClose,
-}: {
-  kit: PlayerKit;
-  onClose: () => void;
-}) {
-  const { colors } = useColors();
-  const styles = useStyles();
-  const insets = useSafeAreaInsets();
-  const s = colors.skin;
-  const rows = [
-    {
-      key: 'sleep',
-      label: 'Temporizador',
-      value: kit.sleepOn ? kit.sleepCaption : 'Apagado',
-      onPress: kit.openSleep,
-    },
-    {
-      key: 'speed',
-      label: 'Velocidad',
-      value: `${kit.rate}×`,
-      onPress: kit.openSpeed,
-    },
-    {
-      key: 'eq',
-      label: 'Ecualizador',
-      value: kit.equalizerOn ? 'Activado' : 'Apagado',
-      onPress: kit.openEqualizer,
-    },
-    {
-      key: 'menu',
-      label: 'Más acciones de la canción',
-      value: '›',
-      onPress: kit.openMenu,
-    },
-  ];
-  return (
-    <View style={StyleSheet.absoluteFill}>
-      <Pressable
-        accessibilityLabel="Cerrar opciones"
-        accessibilityRole="button"
-        onPress={onClose}
-        style={[StyleSheet.absoluteFill, styles.scrim]}
-      />
-      <View
-        style={[
-          styles.panel,
-          {
-            bottom: insets.bottom + 16,
-            backgroundColor: s.panel,
-            borderColor: s.line,
-            boxShadow: `0 0 24px ${s.accent}`,
-          },
-        ]}
-      >
-        <View style={styles.panelHead}>
-          <View style={base.grow}>
-            <ChromaTitle text="Más opciones" />
-          </View>
-          <Pressable
-            accessibilityLabel="Cerrar opciones"
-            accessibilityRole="button"
-            onPress={onClose}
-            style={styles.panelClose}
-          >
-            <X color={s.ink} size={24} strokeWidth={2.6} />
-          </Pressable>
-        </View>
-        {rows.map(row => (
-          <Pressable
-            key={row.key}
-            accessibilityLabel={`${row.label}: ${row.value}`}
-            accessibilityRole="button"
-            onPress={() => {
-              onClose();
-              row.onPress();
-            }}
-            style={[styles.panelRow, { borderTopColor: s.line }]}
-          >
-            <Text style={[styles.panelLabel, { color: s.ink }]}>
-              {row.label}
-            </Text>
-            <Text style={[styles.panelLabel, { color: s.accent }]}>
-              {row.value}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-    </View>
-  );
-}
-
 export function VaporwavePlayer({
   covered,
   headerGesture,
@@ -891,7 +835,6 @@ export function VaporwavePlayer({
   const { colors } = useColors();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
-  const [more, setMore] = useState(false);
   if (!kit.track) return null;
   const s = colors.skin;
 
@@ -899,7 +842,7 @@ export function VaporwavePlayer({
   // left, up to the size it was drawn at, and the rest becomes even gaps.
   const body = height - insets.top - insets.bottom - HEADER - 12;
   const deck = Math.round(Math.max(92, Math.min(110, height * 0.134)));
-  const fixed = TITLE + ARTIST + SEEK + TIMES + deck + TOOLS + 48;
+  const fixed = TITLE + ARTIST + SEEK + TIMES + deck + TOOLS + 104;
   const sceneH = Math.round(Math.max(220, Math.min(BASE_H, body - fixed)));
   const sceneW = Math.min(width - 24, Math.round(sceneH * 1.35));
   const trackW = width - 24;
@@ -907,22 +850,6 @@ export function VaporwavePlayer({
   const repeatOne = kit.repeatMode === RepeatMode.Track;
 
   const tools = [
-    {
-      key: 'queue',
-      caption: 'COLA',
-      label: `Abrir cola de reproducción con ${kit.queueCount} canciones`,
-      active: false,
-      onPress: kit.openQueue,
-      Icon: ListMusic,
-    },
-    {
-      key: 'lyrics',
-      caption: 'LETRAS',
-      label: `Abrir letras de ${kit.track.title}`,
-      active: false,
-      onPress: kit.openLyrics,
-      Icon: FileText,
-    },
     {
       key: 'shuffle',
       caption: 'MEZCLA',
@@ -938,14 +865,6 @@ export function VaporwavePlayer({
       active: kit.repeatOn,
       onPress: kit.cycleRepeat,
       Icon: repeatOne ? Repeat1 : Repeat,
-    },
-    {
-      key: 'more',
-      caption: 'MÁS',
-      label: 'Más opciones: temporizador, velocidad, ecualizador y acciones',
-      active: more,
-      onPress: () => setMore(true),
-      Icon: MoreHorizontal,
     },
   ];
 
@@ -966,7 +885,13 @@ export function VaporwavePlayer({
         >
           <ChevronDown color={s.ink} size={26} strokeWidth={2.4} />
         </Pressable>
-        <Text numberOfLines={1} style={[styles.channel, { color: s.sub }]}>
+        <Text
+          onPress={kit.openMenu}
+          accessibilityRole="button"
+          accessibilityLabel="Más acciones de la canción"
+          numberOfLines={1}
+          style={[styles.channel, { color: s.sub }]}
+        >
           {`CANAL ${two(kit.queueIndex + 1)} · ${
             kit.isPlaying ? 'PLAY ▶' : 'PAUSA ❚❚'
           }`}
@@ -1135,9 +1060,11 @@ export function VaporwavePlayer({
             );
           })}
         </View>
+        <View style={{ marginHorizontal: 12, height: 56 }}>
+          <UpNext />
+        </View>
         <View style={styles.gapSmall} />
       </ScrollView>
-      {more ? <MoreOptions kit={kit} onClose={() => setMore(false)} /> : null}
     </View>
   );
 }

@@ -1,6 +1,7 @@
+import { ArtworkLyrics, UpNext } from '../../player/kit/IntegratedPlayer';
 import { PlayerBackdrop } from '../../player/appearance/PlayerBackdrop';
 import { useSceneFrames } from '../../hooks/useSceneFrames';
-import { useEffect, useState, type ComponentType } from 'react';
+import { useEffect, type ComponentType } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -20,14 +21,9 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import {
-  ChevronDown,
-  FileText,
-  Heart,
-  ListMusic,
-  MoreHorizontal,
-  X,
-} from 'lucide-react-native';
+import { ChevronDown, Heart, MoreHorizontal } from 'lucide-react-native';
+import { useApp } from '../../state/AppContext';
+import { playbackRates } from '../../state/music/useSoundSettings';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { RepeatMode } from 'react-native-track-player';
@@ -304,6 +300,15 @@ function Deck({ kit, size }: { kit: PlayerKit; size: number }) {
           />
         </Svg>
       </Animated.View>
+      <ArtworkLyrics
+        triggerStyle={{
+          position: 'absolute',
+          left: size * 0.32,
+          top: size * 0.32,
+          width: size * 0.36,
+          height: size * 0.36,
+        }}
+      />
     </View>
   );
 }
@@ -312,6 +317,18 @@ function Deck({ kit, size }: { kit: PlayerKit; size: number }) {
 function Pitch({ kit, height }: { kit: PlayerKit; height: number }) {
   const { colors } = useColors();
   const styles = useStyles();
+  const { music } = useApp();
+  const changeRate = (direction: number) => {
+    const current = playbackRates.findIndex(rate => rate >= kit.rate);
+    const index = Math.max(
+      0,
+      Math.min(
+        playbackRates.length - 1,
+        (current < 0 ? playbackRates.length - 1 : current) + direction,
+      ),
+    );
+    void music.changePlaybackRate(playbackRates[index]);
+  };
   const travel = height - 22;
   const offset = Math.max(
     0,
@@ -323,8 +340,23 @@ function Pitch({ kit, height }: { kit: PlayerKit; height: number }) {
   return (
     <Pressable
       accessibilityLabel={`Velocidad de reproducción ${kit.rate}×`}
-      accessibilityRole="button"
-      onPress={kit.openSpeed}
+      accessibilityRole="adjustable"
+      accessibilityValue={{
+        min: playbackRates[0],
+        max: playbackRates[playbackRates.length - 1],
+        now: kit.rate,
+        text: `${kit.rate}×`,
+      }}
+      accessibilityActions={[
+        { name: 'increment', label: 'Subir velocidad' },
+        { name: 'decrement', label: 'Bajar velocidad' },
+      ]}
+      onAccessibilityAction={event =>
+        changeRate(event.nativeEvent.actionName === 'increment' ? 1 : -1)
+      }
+      onPress={event =>
+        changeRate(event.nativeEvent.locationY < (height + 40) / 2 ? 1 : -1)
+      }
       style={styles.pitch}
     >
       <Text style={styles.deckLabel}>PITCH</Text>
@@ -490,91 +522,6 @@ function Key({
   );
 }
 
-/** Timer, speed, equalizer and the song menu, kept out of the way. */
-function MoreOptions({
-  kit,
-  onClose,
-}: {
-  kit: PlayerKit;
-  onClose: () => void;
-}) {
-  const { colors } = useColors();
-  const styles = useStyles();
-  const insets = useSafeAreaInsets();
-  const rows = [
-    {
-      key: 'sleep',
-      label: 'Temporizador',
-      value: kit.sleepOn ? kit.sleepCaption : 'Apagado',
-      onPress: kit.openSleep,
-    },
-    {
-      key: 'speed',
-      label: 'Velocidad',
-      value: `${kit.rate}×`,
-      onPress: kit.openSpeed,
-    },
-    {
-      key: 'eq',
-      label: 'Ecualizador',
-      value: kit.equalizerOn ? 'Activado' : 'Apagado',
-      onPress: kit.openEqualizer,
-    },
-    {
-      key: 'menu',
-      label: 'Más acciones de la canción',
-      value: '›',
-      onPress: kit.openMenu,
-    },
-  ];
-  return (
-    <View style={StyleSheet.absoluteFill}>
-      <Pressable
-        accessibilityLabel="Cerrar opciones"
-        accessibilityRole="button"
-        onPress={onClose}
-        style={[StyleSheet.absoluteFill, styles.scrim]}
-      />
-      <View style={[styles.panel, { bottom: insets.bottom + 16 }]}>
-        <View style={styles.panelHead}>
-          <Text style={styles.panelTitle}>Más opciones</Text>
-          <Pressable
-            accessibilityLabel="Cerrar opciones"
-            accessibilityRole="button"
-            onPress={onClose}
-            style={styles.panelClose}
-          >
-            <X color={colors.text} size={22} strokeWidth={2.6} />
-          </Pressable>
-        </View>
-        {rows.map(row => (
-          <Pressable
-            key={row.key}
-            accessibilityLabel={`${row.label}: ${row.value}`}
-            accessibilityRole="button"
-            onPress={() => {
-              onClose();
-              row.onPress();
-            }}
-            style={({ pressed }) => [
-              styles.panelRow,
-              {
-                backgroundColor: colors.skin.key,
-              },
-              !pressed && { boxShadow: `0 2px 0 ${colors.skin.keyEdge}` },
-            ]}
-          >
-            <Text style={styles.panelLabel}>{row.label}</Text>
-            <Text style={[styles.panelLabel, { color: colors.accent }]}>
-              {row.value}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-    </View>
-  );
-}
-
 /* ───────── player ───────── */
 
 export function TurntablePlayer({
@@ -587,17 +534,16 @@ export function TurntablePlayer({
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const [more, setMore] = useState(false);
-  useEffect(() => {
-    if (covered) setMore(false);
-  }, [covered]);
 
   if (!kit.track) return null;
   const track = kit.track;
   const plate = width - 24;
   // Room for the arm's base and the pitch fader beside the record.
   const platter = Math.round(
-    Math.max(200, Math.min(plate - 100, height * 0.3)),
+    Math.max(
+      150,
+      Math.min(plate - 100, height - insets.top - insets.bottom - 548),
+    ),
   );
   const moving = !kit.ready || kit.busy;
   const repeatStep =
@@ -648,6 +594,34 @@ export function TurntablePlayer({
       </DragHeader>
 
       <View style={[styles.plate, { backgroundColor: colors.surface }]}>
+        {['nogal', 'aluminio', 'cerezo', 'obsidiana'].includes(colors.id) && (
+          <View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              { borderRadius: 18, overflow: 'hidden' },
+            ]}
+          >
+            {Array.from({ length: 32 }, (_, i) => (
+              <View
+                key={i}
+                style={{
+                  height: i % 4 === 0 ? 2 : 1,
+                  marginTop: 8,
+                  backgroundColor: i % 2 === 0 ? '#ffffff0b' : '#0000000c',
+                  transform: [
+                    {
+                      rotate:
+                        colors.id === 'aluminio' || colors.id === 'obsidiana'
+                          ? '0deg'
+                          : '-3deg',
+                    },
+                  ],
+                }}
+              />
+            ))}
+          </View>
+        )}
         <Text style={[styles.deckLabel, styles.brand]}>
           MM-1200 · DIRECT DRIVE
         </Text>
@@ -754,14 +728,6 @@ export function TurntablePlayer({
             steps={3}
             value={repeatValue}
           />
-          <Knob
-            caption="ECUALIZ."
-            label="Abrir ecualizador"
-            onPress={kit.openEqualizer}
-            step={kit.equalizerOn ? 1 : 0}
-            steps={2}
-            value={kit.equalizerOn ? 'activado' : 'apagado'}
-          />
         </View>
         <View style={styles.keys}>
           <Key
@@ -771,24 +737,6 @@ export function TurntablePlayer({
             label="Canción anterior"
             onPress={kit.previous}
             wide
-          />
-          <Key
-            Icon={ListMusic}
-            caption="Cola"
-            label={`Abrir cola de reproducción con ${kit.queueCount} canciones`}
-            onPress={kit.openQueue}
-          />
-          <Key
-            Icon={FileText}
-            caption="Letras"
-            label={`Abrir letras de ${track.title}`}
-            onPress={kit.openLyrics}
-          />
-          <Key
-            Icon={MoreHorizontal}
-            caption="Más"
-            label="Más opciones: temporizador, velocidad, ecualizador y acciones"
-            onPress={() => setMore(true)}
           />
           <Key
             caption="SIG"
@@ -801,7 +749,15 @@ export function TurntablePlayer({
         </View>
       </View>
 
-      {more ? <MoreOptions kit={kit} onClose={() => setMore(false)} /> : null}
+      <UpNext />
+      <Pressable
+        accessibilityLabel="Más acciones de la canción"
+        accessibilityRole="button"
+        onPress={kit.openMenu}
+        style={{ position: 'absolute', right: 16, top: insets.top + 54 }}
+      >
+        <MoreHorizontal color={colors.text} size={22} />
+      </Pressable>
     </View>
   );
 }
@@ -818,7 +774,7 @@ const useStyles = createStyles(colors => {
     player: {
       flex: 1,
       paddingHorizontal: 12,
-      gap: 10,
+      gap: 5,
       backgroundColor: colors.background,
     },
     top: { flexDirection: 'row', alignItems: 'center', minHeight: 52 },
@@ -835,7 +791,7 @@ const useStyles = createStyles(colors => {
       fontFamily: medium,
       fontSize: 13,
     },
-    plate: { ...relief, padding: 14, gap: 12 },
+    plate: { ...relief, padding: 12, gap: 7 },
     brand: { position: 'absolute', left: 14, top: 10 },
     deckRow: {
       flexDirection: 'row',
@@ -968,7 +924,7 @@ const useStyles = createStyles(colors => {
       fontSize: 10,
       marginTop: -3,
     },
-    keys: { flexDirection: 'row', gap: 8, height: 64 },
+    keys: { flexDirection: 'row', gap: 8, height: 54 },
     key: {
       borderRadius: 10,
       alignItems: 'center',

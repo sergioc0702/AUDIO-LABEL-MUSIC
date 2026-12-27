@@ -19,7 +19,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { X } from 'lucide-react-native';
+import { ArrowLeft, X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { useApp } from '../../state/AppContext';
@@ -27,18 +27,19 @@ import { createStyles, spacing, useColors } from '../../theme/theme';
 import { IconButton } from '../../ui/Buttons';
 import { Snackbar } from '../../ui/Snackbar';
 import { ThemedPlayer } from './ThemedPlayer';
-import { acceptsSwipe, playerMotion, playerTranslateY } from '../appearance/playerMotion';
+import {
+  acceptsSwipe,
+  playerMotion,
+  playerTranslateY,
+} from '../appearance/playerMotion';
 import {
   EqualizerSheet,
-  LyricsSheet,
   QueueSheet,
   SleepTimerSheet,
   SpeedSheet,
 } from '../sheets';
 
 const panels = {
-  queue: { content: QueueSheet, close: 'Cerrar cola', tall: true },
-  lyrics: { content: LyricsSheet, close: 'Cerrar letras', tall: true },
   sleep: {
     content: SleepTimerSheet,
     close: 'Cerrar temporizador',
@@ -109,33 +110,36 @@ export function PlaybackWindow() {
   const { height, width } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
   const [ready, setReady] = useState(false);
-  const selected = queueVisible
-    ? 'queue'
-    : playerSheet && playerSheet in panels
-    ? (playerSheet as keyof typeof panels)
-    : null;
+  const selected =
+    playerSheet && playerSheet in panels
+      ? (playerSheet as keyof typeof panels)
+      : null;
   const open = Boolean(playerExpanded && currentTrack);
   const player = useSlide(open ? 'player' : null, ready, reducedMotion);
   const panel = useSlide(selected, ready, reducedMotion);
   const { dragY: playerDrag, progress: playerProgress } = player;
   const { dragY: panelDrag, progress: panelProgress } = panel;
-  const visible = Boolean(player.presented || panel.presented);
-  const closePlayer = () => setPlayerExpanded(false);
+  const visible = Boolean(queueVisible || player.presented || panel.presented);
+  const closePlayer = () => {
+    if (playerSheet === 'lyrics') setPlayerSheet(null);
+    setPlayerExpanded(false);
+  };
   const closePanel = () => {
-    if (selected === 'queue') setQueueVisible(false);
-    else setPlayerSheet(null);
+    setPlayerSheet(null);
   };
   const dismiss = () => {
-    if (selected) closePanel();
+    if (queueVisible) setQueueVisible(false);
+    else if (selected || playerSheet === 'lyrics') closePanel();
     else if (open) closePlayer();
   };
 
   useEffect(() => {
     if (!visible) setReady(false);
-  }, [visible]);
+    if (!open && playerSheet === 'lyrics') setPlayerSheet(null);
+  }, [visible, open, playerSheet, setPlayerSheet]);
 
   const dragPlayer = Gesture.Pan()
-    .enabled(open && !panel.presented)
+    .enabled(open && !queueVisible && !panel.presented)
     .activeOffsetY(8)
     .failOffsetX([-16, 16])
     .onUpdate(event => {
@@ -222,14 +226,19 @@ export function PlaybackWindow() {
         {player.presented && currentTrack ? (
           <Animated.View
             importantForAccessibility={
-              panel.presented || !open ? 'no-hide-descendants' : 'auto'
+              queueVisible || panel.presented || !open
+                ? 'no-hide-descendants'
+                : 'auto'
             }
-            pointerEvents={open && !panel.presented ? 'auto' : 'none'}
+            pointerEvents={
+              open && !queueVisible && !panel.presented ? 'auto' : 'none'
+            }
             style={[styles.player, playerStyle]}
           >
             <ThemedPlayer
               covered={Boolean(
-                panel.presented ||
+                queueVisible ||
+                  panel.presented ||
                   music.queueTrackDialog ||
                   playlistTarget ||
                   music.playlistNameDialog,
@@ -240,6 +249,24 @@ export function PlaybackWindow() {
             <Snackbar bottom={insets.bottom + spacing.sm} placement="player" />
           </Animated.View>
         ) : null}
+        {queueVisible && (
+          <View
+            style={[
+              styles.player,
+              { paddingTop: insets.top, paddingBottom: insets.bottom },
+            ]}
+          >
+            <View style={styles.queueBack}>
+              <IconButton
+                label="Cerrar cola"
+                onPress={() => setQueueVisible(false)}
+              >
+                <ArrowLeft size={24} color={colors.text} />
+              </IconButton>
+            </View>
+            <QueueSheet />
+          </View>
+        )}
         {shownPanel && Panel ? (
           <View
             style={StyleSheet.absoluteFill}
@@ -286,6 +313,7 @@ export function PlaybackWindow() {
 
 const useStyles = createStyles(colors => ({
   window: { flex: 1 },
+  queueBack: { alignItems: 'flex-start', paddingHorizontal: spacing.sm },
   player: { ...StyleSheet.absoluteFill, backgroundColor: colors.background },
   veil: { ...StyleSheet.absoluteFill, backgroundColor: colors.scrim },
   panel: {

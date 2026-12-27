@@ -1,6 +1,7 @@
+import { ArtworkLyrics, UpNext } from '../../player/kit/IntegratedPlayer';
 import { PlayerBackdrop } from '../../player/appearance/PlayerBackdrop';
 import { useSceneFrames } from '../../hooks/useSceneFrames';
-import { useEffect, useState, type ComponentType } from 'react';
+import { useEffect, type ComponentType } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -21,14 +22,11 @@ import Animated, {
 } from 'react-native-reanimated';
 import {
   ChevronDown,
-  FileText,
   Heart,
-  ListMusic,
   MoreHorizontal,
   Repeat,
   Repeat1,
   Shuffle,
-  X,
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, {
@@ -172,6 +170,33 @@ function Cassette({ kit, width }: { kit: PlayerKit; width: number }) {
           </ClipPath>
         </Defs>
         <Rect fill={shell} height={CH} rx="12" width={CW} />
+        {colors.id === 'cristal' && (
+          <G>
+            <Rect
+              x="4"
+              y="4"
+              width={CW - 8}
+              height={CH - 8}
+              rx="9"
+              fill="none"
+              stroke="#cfffff"
+              strokeWidth="2"
+              opacity={0.65}
+            />
+            <Path
+              d="M8 148H61L95 120H211L246 148H298M8 154H65L98 126H208L243 154H298"
+              stroke="#123c43"
+              fill="none"
+              strokeWidth="3"
+              opacity={0.45}
+            />
+            <Path
+              d="M42 0H72L146 192H116Z M79 0H89L163 192H153Z"
+              fill="#f3ffff"
+              opacity={0.25}
+            />
+          </G>
+        )}
         <Rect fill={label} height="104" rx="6" width="274" x="16" y="12" />
         <Rect fill={stripe} height="10" width="274" x="16" y="22" />
         <Line opacity={0.5} stroke={line} x1="28" x2="278" y1="58" y2="58" />
@@ -364,103 +389,6 @@ function Sticker({
   );
 }
 
-/** Timer, speed, equalizer and the song menu, kept out of the way. */
-function MoreOptions({
-  kit,
-  onClose,
-}: {
-  kit: PlayerKit;
-  onClose: () => void;
-}) {
-  const { colors } = useColors();
-  const local = useStyles();
-  const insets = useSafeAreaInsets();
-  const { deck, deckInk, key, keyInk, edge } = colors.skin;
-  const rows = [
-    {
-      key: 'sleep',
-      label: 'Temporizador',
-      value: kit.sleepOn ? kit.sleepCaption : 'Apagado',
-      onPress: kit.openSleep,
-    },
-    {
-      key: 'speed',
-      label: 'Velocidad',
-      value: `${kit.rate}×`,
-      onPress: kit.openSpeed,
-    },
-    {
-      key: 'eq',
-      label: 'Ecualizador',
-      value: kit.equalizerOn ? 'Activado' : 'Apagado',
-      onPress: kit.openEqualizer,
-    },
-    {
-      key: 'menu',
-      label: 'Más acciones de la canción',
-      value: '›',
-      onPress: kit.openMenu,
-    },
-  ];
-  return (
-    <View style={StyleSheet.absoluteFill}>
-      <Pressable
-        accessibilityLabel="Cerrar opciones"
-        accessibilityRole="button"
-        onPress={onClose}
-        style={[StyleSheet.absoluteFill, local.scrim]}
-      />
-      <View
-        style={[
-          local.panel,
-          {
-            bottom: insets.bottom + 16,
-            backgroundColor: deck,
-            boxShadow: `inset 0 0 0 3px ${edge}`,
-          },
-        ]}
-      >
-        <View style={local.panelHead}>
-          <Text style={[local.panelTitle, { color: deckInk }]}>
-            Más opciones
-          </Text>
-          <Pressable
-            accessibilityLabel="Cerrar opciones"
-            accessibilityRole="button"
-            onPress={onClose}
-            style={local.panelClose}
-          >
-            <X color={deckInk} size={22} strokeWidth={2.6} />
-          </Pressable>
-        </View>
-        {rows.map(row => (
-          <Pressable
-            key={row.key}
-            accessibilityLabel={`${row.label}: ${row.value}`}
-            accessibilityRole="button"
-            onPress={() => {
-              onClose();
-              row.onPress();
-            }}
-            style={({ pressed }) => [
-              local.panelRow,
-              { backgroundColor: key },
-              pressed && local.pressed,
-            ]}
-          >
-            <Text style={[local.panelLabel, { color: keyInk }]}>
-              {row.label}
-            </Text>
-            <Text style={[local.panelValue, { color: keyInk }]}>
-              {row.value}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-    </View>
-  );
-}
-
 /* ───────── player ───────── */
 
 export function MixtapePlayer({ covered, headerGesture, onClose }: SkinProps) {
@@ -470,11 +398,7 @@ export function MixtapePlayer({ covered, headerGesture, onClose }: SkinProps) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const reduced = useReducedMotion();
-  const [more, setMore] = useState(false);
   const glow = useSharedValue(0.5);
-  useEffect(() => {
-    if (covered) setMore(false);
-  }, [covered]);
   useEffect(() => {
     if (kit.lively && !reduced) {
       glow.value = withRepeat(
@@ -502,8 +426,8 @@ export function MixtapePlayer({ covered, headerGesture, onClose }: SkinProps) {
   } = colors.skin;
   const body = width - 28;
   const cassette = body - 28 - 26;
-  const keyHeight = Math.round(Math.max(76, Math.min(128, height * 0.135)));
-  const stickerHeight = Math.round(Math.max(72, Math.min(100, height * 0.105)));
+  const keyHeight = Math.round(Math.max(66, Math.min(82, height * 0.1)));
+  const stickerHeight = 54;
   const moving = !kit.ready || kit.busy;
   const digits = String(Math.floor(kit.position) % 1000).padStart(3, '0');
   const side = kit.queueIndex % 2 ? 'B' : 'A';
@@ -591,6 +515,7 @@ export function MixtapePlayer({ covered, headerGesture, onClose }: SkinProps) {
               </Defs>
               <Rect fill="url(#glass)" height="100%" width="100%" />
             </Svg>
+            <ArtworkLyrics />
           </View>
 
           <View style={local.infoRow}>
@@ -692,22 +617,6 @@ export function MixtapePlayer({ covered, headerGesture, onClose }: SkinProps) {
         <View style={local.stickers}>
           <Sticker
             height={stickerHeight}
-            Icon={ListMusic}
-            caption="cola"
-            index={0}
-            label={`Abrir cola de reproducción con ${kit.queueCount} canciones`}
-            onPress={kit.openQueue}
-          />
-          <Sticker
-            height={stickerHeight}
-            Icon={FileText}
-            caption="letras"
-            index={1}
-            label={`Abrir letras de ${track.title}`}
-            onPress={kit.openLyrics}
-          />
-          <Sticker
-            height={stickerHeight}
             Icon={Shuffle}
             active={kit.shuffle}
             caption="mezcla"
@@ -729,16 +638,14 @@ export function MixtapePlayer({ covered, headerGesture, onClose }: SkinProps) {
           <Sticker
             height={stickerHeight}
             Icon={MoreHorizontal}
-            active={more}
             caption="más"
             index={4}
-            label="Más opciones: temporizador, velocidad, ecualizador y acciones"
-            onPress={() => setMore(true)}
+            label="Más acciones de la canción"
+            onPress={kit.openMenu}
           />
         </View>
+        <UpNext />
       </View>
-
-      {more ? <MoreOptions kit={kit} onClose={() => setMore(false)} /> : null}
     </View>
   );
 }
@@ -772,7 +679,7 @@ const useStyles = createStyles(colors => {
       fontSize: 16,
       letterSpacing: 1,
     },
-    body: { borderRadius: 26, padding: 14, gap: 14 },
+    body: { borderRadius: 26, padding: 14, gap: 8 },
     brandRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     screw: { width: 8, height: 8, borderRadius: 4 },
     brand: {
@@ -784,9 +691,10 @@ const useStyles = createStyles(colors => {
     },
     led: { width: 8, height: 8, borderRadius: 4 },
     lid: {
+      position: 'relative',
       borderRadius: 16,
       paddingHorizontal: 13,
-      paddingVertical: 24,
+      paddingVertical: 12,
       overflow: 'hidden',
       alignItems: 'center',
     },

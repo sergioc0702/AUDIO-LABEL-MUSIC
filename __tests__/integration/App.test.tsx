@@ -774,9 +774,8 @@ test('changes and persists the playback speed from its sheet', async () => {
   jest.mocked(TrackPlayer.getQueue).mockResolvedValue(toQueue(tracks));
   setActive(tracks[0]);
   await renderApp();
-  await press('Abrir reproductor: Tema 1 de Artista');
-
-  await press('Velocidad de reproducción 1×');
+  await press('Ajustes');
+  await press('Velocidad');
   await press('1.5×');
 
   expect(TrackPlayer.setRate).toHaveBeenLastCalledWith(1.5);
@@ -1122,6 +1121,23 @@ test('ignores a second shuffle tap while the first native reorder is pending', a
   expect(hasLabel('Desactivar mezcla')).toBe(true);
 });
 
+test('opens the queue from the library and the mini player without expanding the player', async () => {
+  const tracks = [makeTrack('1'), makeTrack('2')];
+  jest.mocked(getDeviceTracks).mockResolvedValue(tracks);
+  mockLiveQueue(tracks);
+  setActive(tracks[0]);
+  await renderApp();
+  await press('Biblioteca');
+  await press('Ver cola de reproducción');
+  expect(hasLabel('Guardar cola como lista')).toBe(true);
+  await press('Cerrar cola');
+  await longPress('Abrir reproductor: Tema 1 de Artista');
+  expect(hasLabel('Cerrar reproductor')).toBe(false);
+  await press('Cerrar cola');
+  await press('Abrir reproductor: Tema 1 de Artista');
+  expect(screenText()).toContain('Tema 2 · Artista');
+});
+
 test('removes a song from the queue and can undo it', async () => {
   const tracks = ['1', '2'].map(id => makeTrack(id));
   jest.mocked(getDeviceTracks).mockResolvedValue(tracks);
@@ -1209,7 +1225,7 @@ test('keeps the appearance settings out of the player', async () => {
   await renderApp();
   await press('Abrir reproductor: Tema 1 de Artista');
 
-  expect(hasLabel('Abrir ecualizador')).toBe(true);
+  expect(hasLabel('Abrir ecualizador')).toBe(false);
   expect(hasLabel('Paleta de colores, Clásico')).toBe(false);
 });
 
@@ -1276,6 +1292,7 @@ test.each([
 ])('the %s theme brings its own player', async (theme, part, id) => {
   const tracks = [makeTrack('1')];
   jest.mocked(getDeviceTracks).mockResolvedValue(tracks);
+  mockLiveQueue(tracks);
   setActive(tracks[0]);
   await renderApp();
   await press('Ajustes');
@@ -1288,37 +1305,18 @@ test.each([
   await press('Abrir reproductor: Tema 1 de Artista');
   expect(hasLabel(part)).toBe(true);
   expect(hasLabel('Pausar') || hasLabel('Reproducir')).toBe(true);
-  if (
-    ![
-      'kawaii',
-      'brutalista',
-      'terminal',
-      'tornamesa',
-      'mixtape',
-      'pixel',
-      'vaporwave',
-      'naveespacial',
-      'constelacion',
-      'cyberpunk',
-      'terror',
-    ].includes(id)
-  ) {
-    const labels = renderer.root
-      .findAll(node => typeof node.props.accessibilityLabel === 'string')
-      .map(node => node.props.accessibilityLabel as string);
-    expect(
-      labels.some(label => label.startsWith('Abrir cola de reproducción con ')),
-    ).toBe(true);
-    [
-      'Abrir letras de Tema 1',
-      'Activar mezcla',
-      'Activar repetir canción',
-      'Configurar temporizador de apagado',
-      'Velocidad de reproducción 1×',
-      'Abrir ecualizador',
-      'Más acciones para Tema 1',
-    ].forEach(label => expect(hasLabel(label)).toBe(true));
-  }
+  expect(hasLabel('Abrir letras de Tema 1')).toBe(true);
+  expect(hasLabel('Abrir ecualizador')).toBe(false);
+  expect(
+    hasLabel('Más opciones: temporizador, velocidad, ecualizador y acciones'),
+  ).toBe(false);
+  await press('Abrir letras de Tema 1');
+  expect(hasLabel('Importar archivo LRC')).toBe(true);
+  await press('Abrir cola de reproducción con 1 canción');
+  expect(hasLabel('Guardar cola como lista')).toBe(true);
+  await press('Cerrar cola');
+  await press('Cerrar letras');
+  expect(hasLabel('Abrir letras de Tema 1')).toBe(true);
 });
 
 test('the Kawaii dog asks for more volume when it is low', async () => {
@@ -1344,10 +1342,7 @@ test('the Kawaii dog asks for more volume when it is low', async () => {
   });
   expect(setMediaVolume).toHaveBeenCalledWith(expect.closeTo(0.3, 5));
 
-  // Timer, speed, equalizer and the song menu live behind "Más opciones".
-  await press('Más opciones: temporizador, velocidad, ecualizador y acciones');
-  expect(hasLabel('Velocidad: 1×')).toBe(true);
-  expect(hasLabel('Ecualizador: Apagado')).toBe(true);
+  expect(hasLabel('Más acciones de la canción')).toBe(true);
   jest.mocked(usePlaybackState).mockReturnValue({ state: 'none' } as never);
 });
 
@@ -1377,11 +1372,7 @@ test('the Brutalista player keeps working across a song change', async () => {
   await settle();
   expect(screenText()).toContain('Tema 2');
 
-  await press('Más opciones: temporizador, velocidad, ecualizador y acciones');
-  expect(hasLabel('Temporizador: Apagado')).toBe(true);
-  expect(hasLabel('Velocidad: 1×')).toBe(true);
-  expect(hasLabel('Ecualizador: Apagado')).toBe(true);
-  expect(hasLabel('Más acciones de la canción: ›')).toBe(true);
+  expect(hasLabel('Más acciones de la canción')).toBe(true);
 });
 
 test('the Terminal player draws a pixel cover and survives a song change', async () => {
@@ -1425,9 +1416,7 @@ test('the Terminal player draws a pixel cover and survives a song change', async
   // The second song has no cover, so the box says so.
   expect(screenText()).toContain('[ sin portada ]');
 
-  await press('Más opciones: temporizador, velocidad, ecualizador y acciones');
-  expect(hasLabel('Velocidad: 1×')).toBe(true);
-  expect(hasLabel('Ecualizador: Apagado')).toBe(true);
+  expect(hasLabel('Más acciones de la canción')).toBe(true);
 });
 
 test('standard shows elapsed time and total duration for a paused track', async () => {
@@ -1468,8 +1457,6 @@ test('the Tornamesa deck plays from START and keeps its mixer across a song chan
   [
     'Activar mezcla',
     'Activar repetir canción',
-    'Abrir ecualizador',
-    'Velocidad de reproducción 1×',
     'Canción anterior',
     'Siguiente canción',
   ].forEach(label => expect(hasLabel(label)).toBe(true));
@@ -1480,9 +1467,7 @@ test('the Tornamesa deck plays from START and keeps its mixer across a song chan
   expect(hasLabel('Abrir letras de Tema 2')).toBe(true);
   expect(screenText()).toContain('Tema 2');
 
-  await press('Más opciones: temporizador, velocidad, ecualizador y acciones');
-  expect(hasLabel('Velocidad: 1×')).toBe(true);
-  expect(hasLabel('Más acciones de la canción: ›')).toBe(true);
+  expect(hasLabel('Más acciones de la canción')).toBe(true);
 });
 
 test('the Mixtape walkman shows the cover on the cassette and keeps working across a song change', async () => {
@@ -1520,9 +1505,7 @@ test('the Mixtape walkman shows the cover on the cassette and keeps working acro
   expect(hasLabel('Abrir letras de Tema 2')).toBe(true);
   expect(screenText()).toContain('Tema 2');
 
-  await press('Más opciones: temporizador, velocidad, ecualizador y acciones');
-  expect(hasLabel('Velocidad: 1×')).toBe(true);
-  expect(hasLabel('Ecualizador: Apagado')).toBe(true);
+  expect(hasLabel('Más acciones de la canción')).toBe(true);
 });
 
 test('the Pixel console labels every button and keeps working across a song change', async () => {
@@ -1542,7 +1525,7 @@ test('the Pixel console labels every button and keeps working across a song chan
       node => node.props.source?.uri === 'file:///covers/1.jpg',
     ).length,
   ).toBeGreaterThan(0);
-  ['COLA', 'LETRAS', 'ANT', 'SIG', 'MÁS', 'MEZCLA', 'REPETIR'].forEach(tag =>
+  ['A continuación', 'ANT', 'SIG', 'MEZCLA', 'REPETIR'].forEach(tag =>
     expect(screenText()).toContain(tag),
   );
   [
@@ -1559,9 +1542,7 @@ test('the Pixel console labels every button and keeps working across a song chan
   expect(hasLabel('Abrir letras de Tema 2')).toBe(true);
   expect(screenText()).toContain('NIVEL');
 
-  await press('Más opciones: temporizador, velocidad, ecualizador y acciones');
-  expect(hasLabel('Velocidad: 1×')).toBe(true);
-  expect(hasLabel('Ecualizador: Apagado')).toBe(true);
+  expect(hasLabel('Más acciones de la canción')).toBe(true);
 });
 
 test('the Vaporwave player floats the cover and keeps working across a song change', async () => {
@@ -1583,7 +1564,7 @@ test('the Vaporwave player floats the cover and keeps working across a song chan
       node => node.props.source?.uri === 'file:///covers/1.jpg',
     ).length,
   ).toBeGreaterThan(0);
-  ['COLA', 'LETRAS', 'MEZCLA', 'REPETIR', 'MÁS', 'REW', 'FF'].forEach(tag =>
+  ['A continuación', 'MEZCLA', 'REPETIR', 'REW', 'FF'].forEach(tag =>
     expect(screenText()).toContain(tag),
   );
   [
@@ -1600,12 +1581,7 @@ test('the Vaporwave player floats the cover and keeps working across a song chan
   await settle();
   expect(hasLabel('Abrir letras de Tema 2')).toBe(true);
 
-  await press('Más opciones: temporizador, velocidad, ecualizador y acciones');
-  expect(hasLabel('Temporizador: Apagado')).toBe(true);
-  expect(hasLabel('Velocidad: 1×')).toBe(true);
-  expect(hasLabel('Ecualizador: Apagado')).toBe(true);
-  await press('Velocidad: 1×');
-  expect(hasLabel('Velocidad: 1×')).toBe(false);
+  expect(hasLabel('Más acciones de la canción')).toBe(true);
 });
 
 test('the spaceship player flies to the cover and keeps working across a jump', async () => {
@@ -1627,15 +1603,9 @@ test('the spaceship player flies to the cover and keeps working across a jump', 
       node => node.props.source?.uri === 'file:///covers/1.jpg',
     ).length,
   ).toBeGreaterThan(0);
-  [
-    'DESTINO',
-    'ACELERADOR',
-    'COLA',
-    'LETRAS',
-    'MEZCLA',
-    'REPETIR',
-    'MÁS',
-  ].forEach(tag => expect(screenText()).toContain(tag));
+  ['DESTINO', 'ACELERADOR', 'MEZCLA', 'REPETIR'].forEach(tag =>
+    expect(screenText()).toContain(tag),
+  );
   [
     'Parabrisas de la nave: el planeta de destino es la portada',
     'Cerrar reproductor',
@@ -1651,13 +1621,7 @@ test('the spaceship player flies to the cover and keeps working across a jump', 
   await settle();
   expect(hasLabel('Abrir letras de Tema 2')).toBe(true);
 
-  await press('Más opciones: temporizador, velocidad, ecualizador y acciones');
-  expect(screenText()).toContain('SISTEMAS AUXILIARES');
-  expect(hasLabel('Temporizador: Apagado')).toBe(true);
-  expect(hasLabel('Velocidad: 1×')).toBe(true);
-  expect(hasLabel('Ecualizador: Apagado')).toBe(true);
-  await press('Velocidad: 1×');
-  expect(hasLabel('Velocidad: 1×')).toBe(false);
+  expect(hasLabel('Más acciones de la canción')).toBe(true);
 });
 
 test.each([
@@ -1743,13 +1707,7 @@ test('the star animal of Constelación lives over the cover and keeps working ac
   await settle();
   expect(hasLabel('Abrir letras de Tema 2')).toBe(true);
 
-  await press('Más opciones: temporizador, velocidad, ecualizador y acciones');
-  expect(screenText()).toContain('Más allá de las estrellas');
-  expect(hasLabel('Temporizador: Apagado')).toBe(true);
-  expect(hasLabel('Velocidad: 1×')).toBe(true);
-  expect(hasLabel('Ecualizador: Apagado')).toBe(true);
-  await press('Velocidad: 1×');
-  expect(hasLabel('Velocidad: 1×')).toBe(false);
+  expect(hasLabel('Más acciones de la canción')).toBe(true);
 });
 
 test('the Cyberpunk ride shows the cover on the billboard and keeps working across a song change', async () => {
@@ -1794,13 +1752,7 @@ test('the Cyberpunk ride shows the cover on the billboard and keeps working acro
   await settle();
   expect(hasLabel('Abrir letras de Tema 2')).toBe(true);
 
-  await press('Más opciones: temporizador, velocidad, ecualizador y acciones');
-  expect(screenText()).toContain('AJUSTES');
-  expect(hasLabel('Temporizador: Apagado')).toBe(true);
-  expect(hasLabel('Velocidad: 1×')).toBe(true);
-  expect(hasLabel('Ecualizador: Apagado')).toBe(true);
-  await press('Velocidad: 1×');
-  expect(hasLabel('Velocidad: 1×')).toBe(false);
+  expect(hasLabel('Más acciones de la canción')).toBe(true);
 });
 
 test('the Terror room keeps the cover on the wall and works across a song change', async () => {
@@ -1844,13 +1796,7 @@ test('the Terror room keeps the cover on the wall and works across a song change
   await settle();
   expect(hasLabel('Abrir letras de Tema 2')).toBe(true);
 
-  await press('Más opciones: temporizador, velocidad, ecualizador y acciones');
-  expect(screenText()).toContain('Notas del cuaderno');
-  expect(hasLabel('Temporizador: Apagado')).toBe(true);
-  expect(hasLabel('Velocidad: 1×')).toBe(true);
-  expect(hasLabel('Ecualizador: Apagado')).toBe(true);
-  await press('Velocidad: 1×');
-  expect(hasLabel('Velocidad: 1×')).toBe(false);
+  expect(hasLabel('Más acciones de la canción')).toBe(true);
 });
 
 test('marks favorites from the player', async () => {

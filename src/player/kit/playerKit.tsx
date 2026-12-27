@@ -15,7 +15,6 @@ import { RepeatMode } from 'react-native-track-player';
 import { useApp } from '../../state/AppContext';
 import { formatTime } from '../../utils/formatTime';
 import { usePlaybackProgress } from '../controls/PlaybackProgress';
-import { useSleepTimer } from '../sheets';
 
 export type SkinProps = {
   covered: boolean;
@@ -26,7 +25,7 @@ export type SkinProps = {
 /** Everything a themed player needs, so each one only draws. */
 export function usePlayerKit({ covered }: { covered: boolean }) {
   const foreground = useForeground();
-  const { music, setPlayerSheet } = useApp();
+  const { music, playerSheet } = useApp();
   const {
     currentTrack: track,
     playerExpanded,
@@ -44,13 +43,10 @@ export function usePlayerKit({ covered }: { covered: boolean }) {
     repeatMode,
     cycleRepeatMode,
     playbackRate,
-    equalizerSettings,
     playbackQueue,
-    setQueueVisible,
     setQueueTrackDialog,
   } = music;
   const { position, duration } = usePlaybackProgress();
-  const { timer, secondsLeft } = useSleepTimer();
   const pending = useRef(false);
 
   async function change(direction: 'next' | 'previous') {
@@ -68,16 +64,10 @@ export function usePlayerKit({ covered }: { covered: boolean }) {
     () => (track ? playbackQueue.findIndex(item => item.id === track.id) : -1),
     [playbackQueue, track],
   );
-  const sleepCaption =
-    timer.mode === 'time'
-      ? formatTime(secondsLeft)
-      : timer.mode === 'endOfTrack'
-      ? 'Al terminar'
-      : 'Dormir';
-
   return {
     track,
     sourceLabel: playbackSourceLabel,
+    readingLyrics: playerSheet === 'lyrics',
     /** Visible, playing and not under a sheet: animations may run. */
     lively: isPlaying && playerExpanded && !covered && foreground,
     visible: playerExpanded && !covered && foreground,
@@ -112,15 +102,7 @@ export function usePlayerKit({ covered }: { covered: boolean }) {
     queueIndex: index,
     queue: playbackQueue,
     rate: playbackRate,
-    equalizerOn: equalizerSettings.enabled,
-    sleepOn: timer.mode !== 'off',
-    sleepCaption,
-    openQueue: () => setQueueVisible(true),
     playQueueTrack: (queueIndex: number) => music.playQueueTrack(queueIndex),
-    openLyrics: () => setPlayerSheet('lyrics'),
-    openSleep: () => setPlayerSheet('sleep'),
-    openSpeed: () => setPlayerSheet('speed'),
-    openEqualizer: () => setPlayerSheet('equalizer'),
     openMenu: () => track && setQueueTrackDialog({ track, fromLibrary: true }),
   };
 }

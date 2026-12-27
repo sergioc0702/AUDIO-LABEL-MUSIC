@@ -353,7 +353,8 @@ export function MiniPlayer() {
             <Tap
               accessibilityRole="button"
               accessibilityLabel={`Abrir reproductor: ${track.title} de ${track.artist}`}
-              accessibilityHint="Desliza hacia arriba para abrir o a los lados para cambiar de canción"
+              accessibilityHint="Mantén pulsado para ver la cola. Desliza hacia arriba para abrir o a los lados para cambiar de canción"
+              onLongPress={() => music.setQueueVisible(true)}
               onPress={expand}
               style={styles.trackTouch}
             >

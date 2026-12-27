@@ -1,4 +1,8 @@
-import { PlayerBackdrop, PlayerArtwork } from '../../player/appearance/PlayerBackdrop';
+import { ArtworkLyrics, UpNext } from '../../player/kit/IntegratedPlayer';
+import {
+  PlayerBackdrop,
+  PlayerArtwork,
+} from '../../player/appearance/PlayerBackdrop';
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import {
   Pressable,
@@ -20,13 +24,10 @@ import Animated, {
 } from 'react-native-reanimated';
 import {
   ChevronDown,
-  FileText,
   Heart,
-  ListMusic,
   Repeat,
   Repeat1,
   Shuffle,
-  X,
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -81,11 +82,11 @@ function CoverCell({ kit, width }: { kit: PlayerKit; width: number }) {
   const { hot, onHot, paper } = colors.skin;
   const artwork = kit.track?.artwork ?? null;
   return (
-    <View pointerEvents="none" style={[styles.coverCell, { width }]}>
+    <View style={[styles.coverCell, { width }]}>
       <Animated.View style={[StyleSheet.absoluteFill, style]}>
         {artwork ? (
           <PlayerArtwork
-            resizeMode="cover"
+            resizeMode="contain"
             source={{ uri: artwork }}
             style={StyleSheet.absoluteFill}
           />
@@ -111,6 +112,7 @@ function CoverCell({ kit, width }: { kit: PlayerKit; width: number }) {
       <Text style={[styles.stamp, { backgroundColor: hot, color: onHot }]}>
         {kit.isPlaying ? 'Sonando' : 'Pausa'}
       </Text>
+      <ArtworkLyrics />
     </View>
   );
 }
@@ -151,7 +153,7 @@ function Headline({ kit, size }: { kit: PlayerKit; size: number }) {
       adjustsFontSizeToFit
       minimumFontScale={0.7}
       ellipsizeMode="tail"
-      numberOfLines={2}
+      numberOfLines={1}
       style={[
         styles.headline,
         { fontSize: size, lineHeight: Math.round(size * 1.14) },
@@ -250,102 +252,6 @@ function Key({
 
 type IconProps = { color: string; size: number; strokeWidth: number };
 
-/** Three square blocks: the brutalist "more" icon. */
-function Blocks({ color, size }: IconProps) {
-  return (
-    <Svg height={size} viewBox="0 0 24 24" width={size}>
-      <Path d="M3 10h4v4H3zM10 10h4v4h-4zM17 10h4v4h-4z" fill={color} />
-    </Svg>
-  );
-}
-
-/** Timer, speed, equalizer and the song menu, kept out of the way. */
-function MoreOptions({
-  kit,
-  onClose,
-}: {
-  kit: PlayerKit;
-  onClose: () => void;
-}) {
-  const { colors } = useColors();
-  const styles = useStyles();
-  const insets = useSafeAreaInsets();
-  const rows = [
-    {
-      key: 'sleep',
-      label: 'Temporizador',
-      value: kit.sleepOn ? kit.sleepCaption : 'Apagado',
-      on: kit.sleepOn,
-      onPress: kit.openSleep,
-    },
-    {
-      key: 'speed',
-      label: 'Velocidad',
-      value: `${kit.rate}×`,
-      on: kit.rate !== 1,
-      onPress: kit.openSpeed,
-    },
-    {
-      key: 'eq',
-      label: 'Ecualizador',
-      value: kit.equalizerOn ? 'Activado' : 'Apagado',
-      on: kit.equalizerOn,
-      onPress: kit.openEqualizer,
-    },
-    {
-      key: 'menu',
-      label: 'Más acciones de la canción',
-      value: '›',
-      on: false,
-      onPress: kit.openMenu,
-    },
-  ];
-  return (
-    <View style={StyleSheet.absoluteFill}>
-      <Pressable
-        accessibilityLabel="Cerrar opciones"
-        accessibilityRole="button"
-        onPress={onClose}
-        style={[StyleSheet.absoluteFill, styles.scrim]}
-      />
-      <View style={[styles.panel, { bottom: insets.bottom + 12 }]}>
-        <View style={styles.panelHead}>
-          <Text style={styles.panelTitle}>Más opciones</Text>
-          <Pressable
-            accessibilityLabel="Cerrar opciones"
-            accessibilityRole="button"
-            onPress={onClose}
-            style={styles.panelClose}
-          >
-            <X color={colors.text} size={24} strokeWidth={3.2} />
-          </Pressable>
-        </View>
-        {rows.map(row => {
-          const color = row.on ? colors.skin.onHot : colors.text;
-          return (
-            <Pressable
-              key={row.key}
-              accessibilityLabel={`${row.label}: ${row.value}`}
-              accessibilityRole="button"
-              onPress={() => {
-                onClose();
-                row.onPress();
-              }}
-              style={[
-                styles.panelRow,
-                row.on && { backgroundColor: colors.skin.hot },
-              ]}
-            >
-              <Text style={[styles.panelLabel, { color }]}>{row.label}</Text>
-              <Text style={[styles.panelValue, { color }]}>{row.value}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-    </View>
-  );
-}
-
 /* ───────── player ───────── */
 
 export function BrutalPlayer({ covered, headerGesture, onClose }: SkinProps) {
@@ -354,10 +260,6 @@ export function BrutalPlayer({ covered, headerGesture, onClose }: SkinProps) {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const [more, setMore] = useState(false);
-  useEffect(() => {
-    if (covered) setMore(false);
-  }, [covered]);
 
   if (!kit.track) return null;
   const track = kit.track;
@@ -365,7 +267,7 @@ export function BrutalPlayer({ covered, headerGesture, onClose }: SkinProps) {
   const inner = width - 24 - RULE * 2;
   const coverWidth = Math.round(inner * 0.58);
   const headSize = Math.min(32, Math.max(23, Math.round(inner / 10)));
-  const headHeight = Math.round(headSize * 1.14) * 2 + 30;
+  const headHeight = Math.round(headSize * 1.2) + 25;
   const filled = kit.progress * SEGMENTS;
   const { hot, onHot } = colors.skin;
   const RepeatIcon = kit.repeatMode === RepeatMode.Track ? Repeat1 : Repeat;
@@ -379,20 +281,6 @@ export function BrutalPlayer({ covered, headerGesture, onClose }: SkinProps) {
     Icon: ComponentType<IconProps>;
     onPress: () => void;
   }[] = [
-    {
-      key: 'queue',
-      caption: 'Cola',
-      label: `Abrir cola de reproducción con ${kit.queueCount} canciones`,
-      Icon: ListMusic,
-      onPress: kit.openQueue,
-    },
-    {
-      key: 'lyrics',
-      caption: 'Letras',
-      label: `Abrir letras de ${track.title}`,
-      Icon: FileText,
-      onPress: kit.openLyrics,
-    },
     {
       key: 'shuffle',
       caption: 'Mezcla',
@@ -410,14 +298,6 @@ export function BrutalPlayer({ covered, headerGesture, onClose }: SkinProps) {
       disabled: !kit.ready,
       Icon: RepeatIcon,
       onPress: kit.cycleRepeat,
-    },
-    {
-      key: 'more',
-      caption: 'Más',
-      label: 'Más opciones: temporizador, velocidad, ecualizador y acciones',
-      active: more,
-      Icon: Blocks,
-      onPress: () => setMore(true),
     },
   ];
 
@@ -599,9 +479,14 @@ export function BrutalPlayer({ covered, headerGesture, onClose }: SkinProps) {
             );
           })}
         </View>
+        <Pressable
+          accessibilityLabel="Más acciones de la canción"
+          onPress={kit.openMenu}
+        >
+          <Text style={styles.kicker}>MÁS ACCIONES ···</Text>
+        </Pressable>
+        <UpNext />
       </View>
-
-      {more ? <MoreOptions kit={kit} onClose={() => setMore(false)} /> : null}
     </View>
   );
 }
@@ -692,7 +577,7 @@ const useStyles = createStyles(colors => {
       fontFamily: display,
       textTransform: 'uppercase',
     },
-    info: { flexDirection: 'row', height: 76 },
+    info: { flexDirection: 'row', height: 58 },
     infoCell: {
       paddingHorizontal: 12,
       justifyContent: 'center',
@@ -725,7 +610,7 @@ const useStyles = createStyles(colors => {
       fontVariant: ['tabular-nums'],
     },
     bars: {
-      height: 50,
+      height: 30,
       flexDirection: 'row',
       alignItems: 'flex-end',
       gap: 3,
@@ -734,14 +619,14 @@ const useStyles = createStyles(colors => {
     },
     bar: { flex: 1, transformOrigin: 'bottom' },
     seek: {
-      height: 44,
+      height: 28,
       flexDirection: 'row',
       gap: 3,
       paddingHorizontal: 10,
       paddingVertical: 7,
     },
     segment: { flex: 1, borderWidth: 2, borderColor: rule },
-    transport: { flexDirection: 'row', height: 112 },
+    transport: { flexDirection: 'row', height: 80 },
     skip: { width: 80, alignItems: 'center', justifyContent: 'center', gap: 6 },
     skipText: {
       color: colors.text,
@@ -762,7 +647,7 @@ const useStyles = createStyles(colors => {
       lineHeight: 40,
       textTransform: 'uppercase',
     },
-    tools: { flexDirection: 'row', height: 66 },
+    tools: { flexDirection: 'row', height: 48 },
     tool: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 5 },
     toolText: {
       fontFamily: label,
