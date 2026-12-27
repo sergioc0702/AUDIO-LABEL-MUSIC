@@ -121,7 +121,7 @@ src/
     appearance/              PlayerBackdrop, apariencia y movimiento
     sheets/                  una hoja por función: temporizador, velocidad,
                              ecualizador, letras, tema y paleta, cola
-    kit/                     usePlayerKit, reloj de escena, marquesina y helpers
+    kit/                     usePlayerKit, IntegratedPlayer, reloj de escena, marquesina y helpers
   features/                  listeningStats, playerPreferences, smartPlaylists, updates, updates
   theme/                     el motor de temas
     types.ts                 ThemeDefinition, ThemeDesign, Palette
@@ -129,7 +129,7 @@ src/
     theme.ts                 useColors y createStyles
   themes/                    los temas, uno por carpeta
     catalog.ts               lista y orden de los temas, resolveAppearance
-    <id>/theme.ts            nombre, diseño y seis paletas
+    <id>/theme.ts            nombre, diseño y paletas
     <id>/<Nombre>Player.tsx  su reproductor a pantalla completa
     <id>/…                   ayudantes propios (dibujos, datos, lógica pura)
   ui/                        componentes reutilizables
@@ -207,7 +207,7 @@ Todos están rediseñados y probados en el teléfono.
 
 ### Cómo se pinta un tema
 
-- `theme.ts` exporta un `ThemeDefinition`: `design` y seis paletas.
+- `theme.ts` exporta un `ThemeDefinition`: `design` y sus paletas (85 entre los 12 temas).
 - `design` (con `themedDesign(player, fuenteTítulos, fuenteTexto, opciones)`)
   elige las fuentes, los radios y el aspecto de cuatro partes de la app:
   - `player`: qué reproductor muestra `src/player/window/ThemedPlayer.tsx`;
@@ -222,7 +222,7 @@ Todos están rediseñados y probados en el teléfono.
   pega el diseño a cada paleta. Si una paleta guardada ya no existe, se usa la
   primera.
 - Un reproductor solo dibuja: `usePlayerKit` le da la pista, la posición, las
-  acciones, las herramientas y las hojas. Las animaciones usan
+  acciones y la cola. `IntegratedPlayer.tsx` aporta ArtworkLyrics (letras dentro de la portada o escena) y UpNext (acceso a la cola a pantalla completa). Ecualizador, velocidad y temporizador se mantienen en Ajustes. Las animaciones usan
   `useSceneClock`, un reloj en el hilo de UI con:
   - `wall`, segundos desde que se ve;
   - `run`, que se detiene en pausa y acelera tras un cambio de canción;

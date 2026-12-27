@@ -35,7 +35,7 @@ src/
     dialogs/                 menús, diálogo de listas y estilos
     appearance/              fondo, movimiento, configuración visual
     sheets/                  paneles de funciones
-    kit/                     API y animaciones compartidas por los temas
+    kit/                     API, ArtworkLyrics, UpNext y animaciones compartidas por los temas
   theme/                     contrato, estilos, movimiento y motor de temas
   themes/                    catálogo + 12 carpetas independientes
   ui/                        componentes de interfaz reutilizables
@@ -81,6 +81,15 @@ artifacts/
   El archivo de arquitectura sí se versiona; las demás evidencias locales en
   `docs/` se conservan, sin publicarlas automáticamente.
 
+
+## Reproductores integrados y mantenimiento en segundo plano
+
+- Los 12 reproductores conservan su identidad y comparten 85 paletas. `IntegratedPlayer.tsx` integra las letras sobre la portada o la escena y muestra el siguiente audio. La cola se presenta a pantalla completa desde el reproductor, Biblioteca o el mini-reproductor (pulsación larga).
+- La velocidad, el ecualizador y el temporizador siguen disponibles en Ajustes; se conserva el servicio de reproducción y la lógica de la cola.
+- El servicio mantiene los eventos de progreso de cinco segundos para el temporizador, pero agrupa los guardados de progreso normal cada 30 segundos. Al pausar y cambiar de pista se guarda la información necesaria; los saltos se detectan sin esperar el intervalo.
+- Las actualizaciones periódicas del widget solo se solicitan cuando la pantalla está interactiva. Los cambios de reproducción mantienen sus actualizaciones; las consultas de biblioteca e historial se evitan en segundo plano y se reanudan al volver a la app.
+- Se optimizó el procesador PCM del ecualizador de cinco bandas sin cambiar sus muestras de salida en las pruebas de regresión.
+- Antes de publicar una nueva versión se debe validar visualmente la compilación firmada en un dispositivo real. El APK de pruebas y los prototipos HTML no forman parte de los archivos de entrega de Git.
 ## Verificación
 
 Desde la raíz: `npx tsc --noEmit`, `npx eslint App.tsx src __tests__ --ext

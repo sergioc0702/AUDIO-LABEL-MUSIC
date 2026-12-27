@@ -25,7 +25,7 @@ vuelve a abrir si cambia.
   canción actual y permite recuperar el orden, repetición, velocidad de 0,75× a
   2× y ecualizador de cinco bandas con perfiles. Se abre deslizando hacia arriba
   el mini-reproductor, se cierra deslizando hacia abajo y la carátula cambia de
-  canción al deslizarla a los lados.
+  canción al deslizarla a los lados. La cola se abre a pantalla completa desde el bloque A continuación, desde Biblioteca o manteniendo pulsado el mini-reproductor. Velocidad, ecualizador y temporizador están en Ajustes.
 - **Volumen parejo:** la app mide cada canción la primera vez que entra en la
   cola y baja las más fuertes para que todas suenen a un nivel parecido. Solo
   baja el volumen, nunca lo sube. Se apaga en Ajustes.
@@ -39,13 +39,13 @@ vuelve a abrir si cambia.
   once temas: Kawaii, Brutalista, Terminal, Tornamesa, Mixtape, Pixel,
   Vaporwave, Nave espacial, Constelación, Cyberpunk y Terror.
   Cada tema tiene su propio reproductor animado, sus fuentes, su inicio,
-  sus pestañas, su mini-reproductor y seis paletas de colores; la paleta colorea
+  sus pestañas, su mini-reproductor y sus paletas de colores (85 en total); la paleta colorea
   toda la app. Los diseños y paletas se resuelven por separado; las escenas
   reducen o detienen su movimiento fuera del reproductor visible, en pausa
   o cuando se usa movimiento reducido, según la escena.
 - **Preferencias del reproductor:** personalización de su apariencia,
   portadas y controles; las preferencias se guardan en el dispositivo.
-- **Letras sincronizadas:** al abrir Letras, la app busca gratis la letra de la
+- **Letras sincronizadas:** al tocar la portada o escena del reproductor, se muestran las letras integradas. La app busca gratis la letra de la
   canción en LRCLIB (lrclib.net) y la guarda para usarla sin internet. Si trae
   tiempos, avanza con la música y tocar una línea salta a esa parte; también se
   puede importar un archivo LRC. Solo se envían el título, el artista, el álbum
@@ -137,7 +137,7 @@ la migración de datos por separado. No se publica nada si falta la firma segura
 - `src/theme/`: el motor de temas: los tipos (`types.ts`), los ayudantes de
   diseño (`design.ts`) y `useColors` / `createStyles` (`theme.ts`).
 - `src/themes/`: un tema por carpeta. Cada una tiene `theme.ts` (nombre, diseño y
-  seis paletas), su reproductor y sus ayudantes. `src/themes/catalog.ts` decide
+  sus paletas), su reproductor y sus ayudantes. `src/themes/catalog.ts` decide
   qué temas hay y en qué orden. Cómo añadir uno: ver `AGENTS.md`.
 - `src/ui/`: componentes reutilizables.
 - `src/state/`: lo que la app sabe y hace, sin interfaz. `useMusicController`
